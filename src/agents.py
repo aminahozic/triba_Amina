@@ -32,6 +32,7 @@ class SearchStats:
     completed_depth: int = 0
     score: int = 0
     endgame_exact: bool = False
+    endgame_solved: bool = False
     mirror_used: bool = False
     mirror_axis: str | None = None
     elapsed_ms: float = 0.0
@@ -331,9 +332,11 @@ class NegamaxAgent:
         init_candidates, is_terminal, is_exact = self._generate_node_moves(work, 0)
         if is_terminal:
             self.stats.endgame_exact = is_exact
+            self.stats.endgame_solved = True
             self.stats.score = -MATE_SCORE
             self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return None, self.stats
+
 
         self.stats.endgame_exact = is_exact
         best_move = init_candidates[0].move
@@ -352,6 +355,8 @@ class NegamaxAgent:
                 self.stats.score = score
             if abs(best_score) > MATE_THRESHOLD:
                 break
-
+        
+        self.stats.endgame_solved = bool(is_exact and abs(best_score) > MATE_THRESHOLD)
+        
         self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return best_move, self.stats

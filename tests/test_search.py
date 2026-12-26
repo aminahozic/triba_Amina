@@ -44,6 +44,8 @@ def test_exact_endgame_switch_counts_active_points_only():
     b_zero = TribaBoard(3, 10)
     b_zero.apply_move(b_zero.index_of(0, 0), b_zero.index_of(2, 0), b_zero.index_of(1, 9))
     assert len(b_zero.free_indices()) == 26
+    assert not b_zero.has_legal_move()
+
     is_end, active = active_points_within_limit(b_zero, 12)
     assert is_end and active == []
 

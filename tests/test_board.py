@@ -128,3 +128,21 @@ def test_odd_board_winning_partition():
         k = w // 2
         b.apply_move(b.index_of(k - 1, 0), b.index_of(k + 1, 0), b.index_of(k, h - 1))
         assert not b.has_legal_move()
+
+
+
+
+def test_nested_triangle_small_then_large_allowed():
+    b = TribaBoard(10, 10)
+    b.apply_move(b.index_of(3, 2), b.index_of(5, 2), b.index_of(4, 4))
+    ok, reason = b.validate_move(b.index_of(0, 0), b.index_of(8, 0), b.index_of(4, 8))
+    assert ok, reason
+    b.apply_move(b.index_of(0, 0), b.index_of(8, 0), b.index_of(4, 8))
+    assert len(b.moves) == 2
+
+
+def test_non_integer_edge_intersection_rejected():
+    b = TribaBoard(6, 6)
+    b.apply_move(b.index_of(0, 0), b.index_of(3, 1), b.index_of(0, 2))
+    ok, _ = b.validate_move(b.index_of(1, 0), b.index_of(1, 2), b.index_of(2, 2))
+    assert not ok

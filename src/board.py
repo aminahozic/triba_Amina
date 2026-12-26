@@ -274,21 +274,39 @@ class TribaBoard:
         if n < 3:
             return False
 
+        coords = self.coords
+        edge_cache: dict[int, bool] = {}
+
+        def edge_ok(a: int, b: int) -> bool:
+            key = (a << 10) | b if a < b else (b << 10) | a
+            res = edge_cache.get(key)
+            if res is None:
+                res = self.is_edge_legal(a, b)
+                edge_cache[key] = res
+            return res
+
         for i in range(n - 2):
             u = free[i]
-            pu = self.coords[u]
-            for j in range(i + 1, n - 1):
+            pu = coords[u]
+            vis: list[int] = []
+            non_collinear_found = False
+            for j in range(i + 1, n):
                 v = free[j]
-                if not self.is_edge_legal(u, v):
+                if not edge_ok(u, v):
                     continue
-                pv = self.coords[v]
-                for k in range(j + 1, n):
-                    w = free[k]
-                    if are_collinear(pu, pv, self.coords[w]):
-                        continue
-                    if self.is_edge_legal(u, w) and self.is_edge_legal(v, w):
-                        return True
+                pv = coords[v]
+                if vis and not non_collinear_found:
+                    if not are_collinear(pu, coords[vis[0]], pv):
+                        non_collinear_found = True
+                if non_collinear_found:
+                    for w in vis:
+                        if are_collinear(pu, pv, coords[w]):
+                            continue
+                        if edge_ok(v, w):
+                            return True
+                vis.append(v)
         return False
+
 
     def copy(self) -> TribaBoard:
         clone = TribaBoard(self.width, self.height)
