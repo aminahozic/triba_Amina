@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="bs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Triba AI Studio</title>
+  <style>
+    :root {
+      --bg: #f8f4f0;
+      --surface: #ffffff;
+      --ink: #52434e;
+      --ink-muted: #7a6b75;
+      --border: #e3d8d2;
+      --p1: #1f3a5f;
+      --p1-fill: rgba(31, 58, 95, 0.14);
+      --p2: #b84a62;
+      --p2-fill: rgba(236, 174, 185, 0.34);
+      --accent: #ecaeb9;
+      --gold: #eedd82;
+      --danger: #a33245;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 36px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      color: var(--p1);
+      letter-spacing: -0.02em;
+    }
+
+    header p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--ink-muted);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 880px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 2px 10px rgba(82, 67, 78, 0.05);
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .turn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .dot-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .msg {
+      min-height: 22px;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      margin-bottom: 10px;
+    }
+
+    .msg.error {
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    .canvas-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+
+    canvas {
+      display: block;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #fffdfb;
+      cursor: crosshair;
+      touch-action: manipulation;
+    }
+
+    .replay-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .replay-bar input[type="range"] {
+      flex: 1;
+      accent-color: var(--p1);
+    }
+
+    .replay-label {
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      min-width: 96px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.02rem;
+      color: var(--p1);
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      color: var(--ink);
+      background: #fffdfb;
+    }
+
+    .checks {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 6px 0 12px;
+      font-size: 0.88rem;
+    }
+
+    .checks label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .checks input {
+      accent-color: var(--p1);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #efe7e1;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: var(--p1);
+      color: #ffffff;
+      border-color: var(--p1);
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #172c49;
+    }
+
+    button.active-toggle {
+      background: var(--gold);
+      border-color: #d6c360;
+      color: #3d3324;
+    }
+
+    button.small {
+      padding: 5px 9px;
+      font-size: 0.82rem;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+
+    .stat-box .k {
+      font-size: 0.74rem;
+      color: var(--ink-muted);
+    }
+
+    .stat-box .v {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--p1);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #462831;
+    }
+
+    .badge.gold {
+      background: var(--gold);
+      color: #40341a;
+    }
+
+    .history-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 9px;
+      border-radius: 7px;
+      font-size: 0.83rem;
+      cursor: pointer;
+      border: 1px solid transparent;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .history-item:hover {
+      background: var(--bg);
+    }
+
+    .history-item.active {
+      background: var(--bg);
+      border-color: var(--p1);
+      font-weight: 600;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Triba AI Studio</h1>
+      <p>KN210 · Negamax + alfa-beta, radarski zamah, ogledalo, simetrijska TT</p>
+    </header>
+
+    <div class="layout">
+      <div class="card">
+        <div class="status-bar">
+          <div class="turn-pill" id="turnPill">
+            <span class="dot-swatch" id="turnSwatch"></span>
+            <span id="turnText">Učitavanje...</span>
+          </div>
+          <div class="btn-row">
+            <button id="editBtn" class="small">Uređuj ploču</button>
+            <button id="undoBtn" class="small">Poništi potez</button>
+            <button id="resetBtn" class="small">Resetuj poteze</button>
+          </div>
+        </div>
+
+        <div class="msg" id="msgBar">Odaberi tri slobodne tačke za trougao.</div>
+
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="boardCanvas"></canvas>
+        </div>
+
+        <div class="replay-bar">
+          <button id="repStart" class="small">|&lt;</button>
+          <button id="repPrev" class="small">&lt;</button>
+          <input type="range" id="repSlider" min="0" max="0" value="0">
+          <button id="repNext" class="small">&gt;</button>
+          <button id="repEnd" class="small">&gt;|</button>
+          <span class="replay-label" id="repLabel">Potez 0 / 0</span>
+        </div>
+      </div>
+
+      <div class="sidebar">
+        <div class="card">
+          <h2>Postavke partije</h2>
+
+          <div class="field">
+            <label for="modeSel">Način igre</label>
+            <select id="modeSel">
+              <option value="hva">Čovjek vs AI</option>
+              <option value="ava">AI vs AI</option>
+              <option value="hvh">Čovjek vs Čovjek</option>
+            </select>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="widthIn">Širina (2–20)</label>
+              <input type="number" id="widthIn" min="2" max="20" value="6">
+            </div>
+            <div class="field">
+              <label for="heightIn">Visina (2–20)</label>
+              <input type="number" id="heightIn" min="2" max="20" value="6">
+            </div>
+          </div>
+
+          <div class="field" id="humanWrap">
+            <label for="humanSel">Tvoj redoslijed</label>
+            <select id="humanSel">
+              <option value="1">Igrač 1 (plava, prvi potez)</option>
+              <option value="2">Igrač 2 (roza, drugi potez)</option>
+            </select>
+          </div>
+
+          <div class="field-grid hidden" id="avaWrap">
+            <div class="field">
+              <label for="p1AgentSel">Igrač 1</label>
+              <select id="p1AgentSel">
+                <option value="negamax">Negamax AI</option>
+                <option value="random">Slučajni</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="p2AgentSel">Igrač 2</label>
+              <select id="p2AgentSel">
+                <option value="negamax">Negamax AI</option>
+                <option value="random" selected>Slučajni</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-grid">
+            <div class="field">
+              <label for="depthIn">Dubina AI (1–6)</label>
+              <input type="number" id="depthIn" min="1" max="6" value="4">
+            </div>
+            <div class="field">
+              <label for="timeIn">Vrijeme (s)</label>
+              <input type="number" id="timeIn" min="0.1" max="15" step="0.1" value="1.5">
+            </div>
+          </div>
+
+          <div class="checks">
+            <label><input type="checkbox" id="mirrorChk" checked> Strategija ogledala (neparne table)</label>
+            <label><input type="checkbox" id="symChk" checked> Simetrijska redukcija u TT-u</label>
+          </div>
+
+          <div class="btn-row">
+            <button id="newGameBtn" class="primary">Nova partija</button>
+            <button id="aiStepBtn" class="hidden">Sljedeći AI potez</button>
+            <button id="autoBtn" class="hidden">Auto-igra</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Zadnji AI potez</h2>
+          <div class="stats-grid" id="statsGrid">
+            <div class="stat-box"><div class="k">Agent</div><div class="v" id="stAgent">-</div></div>
+            <div class="stat-box"><div class="k">Dubina</div><div class="v" id="stDepth">-</div></div>
+            <div class="stat-box"><div class="k">Čvorovi</div><div class="v" id="stNodes">-</div></div>
+            <div class="stat-box"><div class="k">Vrijeme (ms)</div><div class="v" id="stTime">-</div></div>
+            <div class="stat-box"><div class="k">TT pogodci / ods.</div><div class="v" id="stTT">-</div></div>
+            <div class="stat-box"><div class="k">Beta odsijecanja</div><div class="v" id="stBeta">-</div></div>
+          </div>
+          <div class="badges" id="statsBadges"></div>
+        </div>
+
+        <div class="card">
+          <h2>Historija poteza</h2>
+          <div class="history-list" id="historyList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("boardCanvas");
+    const ctx = canvas.getContext("2d");
+    const canvasWrap = document.getElementById("canvasWrap");
+
+    const turnSwatch = document.getElementById("turnSwatch");
+    const turnText = document.getElementById("turnText");
+    const msgBar = document.getElementById("msgBar");
+    const editBtn = document.getElementById("editBtn");
+    const undoBtn = document.getElementById("undoBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    const repStart = document.getElementById("repStart");
+    const repPrev = document.getElementById("repPrev");
+    const repSlider = document.getElementById("repSlider");
+    const repNext = document.getElementById("repNext");
+    const repEnd = document.getElementById("repEnd");
+    const repLabel = document.getElementById("repLabel");
+
+    const modeSel = document.getElementById("modeSel");
+    const widthIn = document.getElementById("widthIn");
+    const heightIn = document.getElementById("heightIn");
+    const humanWrap = document.getElementById("humanWrap");
+    const humanSel = document.getElementById("humanSel");
+    const avaWrap = document.getElementById("avaWrap");
+    const p1AgentSel = document.getElementById("p1AgentSel");
+    const p2AgentSel = document.getElementById("p2AgentSel");
+    const depthIn = document.getElementById("depthIn");
+    const timeIn = document.getElementById("timeIn");
+    const mirrorChk = document.getElementById("mirrorChk");
+    const symChk = document.getElementById("symChk");
+    const newGameBtn = document.getElementById("newGameBtn");
+    const aiStepBtn = document.getElementById("aiStepBtn");
+    const autoBtn = document.getElementById("autoBtn");
+
+    const stAgent = document.getElementById("stAgent");
+    const stDepth = document.getElementById("stDepth");
+    const stNodes = document.getElementById("stNodes");
+    const stTime = document.getElementById("stTime");
+    const stTT = document.getElementById("stTT");
+    const stBeta = document.getElementById("stBeta");
+    const statsBadges = document.getElementById("statsBadges");
+    const historyList = document.getElementById("historyList");
+
+    let game = null;
+    let selected = [];
+    let hovered = null;
+    let editMode = false;
+    let viewStep = 0;
+    let inFlight = false;
+    let autoPlaying = false;
+    let autoTimer = null;
+    let layout = { size: 520, offsetX: 0, offsetY: 0, step: 50 };
+
+    function setMsg(text, isError = false) {
+      msgBar.textContent = text;
+      msgBar.className = isError ? "msg error" : "msg";
+    }
+
+    function keyOf(x, y) {
+      return `${x},${y}`;
+    }
+
+    function gcd(a, b) {
+      let x = Math.abs(a);
+      let y = Math.abs(b);
+      while (y !== 0) {
+        const t = x % y;
+        x = y;
+        y = t;
+      }
+      return x;
+    }
+
+    function pointsOnSegment(a, b) {
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const g = gcd(dx, dy);
+      if (g === 0) return [a];
+      const sx = dx / g;
+      const sy = dy / g;
+      const out = [];
+      for (let k = 0; k <= g; k++) {
+        out.push([a[0] + k * sx, a[1] + k * sy]);
+      }
+      return out;
+    }
+
+    function buildReplaySets(step) {
+      const removed = new Set();
+      for (const p of game.removed) {
+        removed.add(keyOf(p[0], p[1]));
+      }
+      const blocked = new Set();
+      const limit = Math.min(step, game.moves.length);
+      for (let i = 0; i < limit; i++) {
+        const pts = game.moves[i].points;
+        const edges = [[pts[0], pts[1]], [pts[1], pts[2]], [pts[2], pts[0]]];
+        for (const [p, q] of edges) {
+          for (const pt of pointsOnSegment(p, q)) {
+            const k = keyOf(pt[0], pt[1]);
+            if (!removed.has(k)) {
+              blocked.add(k);
+            }
+          }
+        }
+      }
+      return { removed, blocked, limit };
+    }
+
+    function stopAuto() {
+      autoPlaying = false;
+      if (autoTimer !== null) {
+        clearTimeout(autoTimer);
+        autoTimer = null;
+      }
+      autoBtn.textContent = "Auto-igra";
+      autoBtn.classList.remove("active-toggle");
+    }
+
+    function syncModeVisibility() {
+      const m = modeSel.value;
+      humanWrap.classList.toggle("hidden", m !== "hva");
+      avaWrap.classList.toggle("hidden", m !== "ava");
+      const isAva = game && game.mode === "ava";
+      const isWaitingAi =
+        game &&
+        game.mode === "hva" &&
+        !game.game_over &&
+        game.current_player !== game.human_player;
+      aiStepBtn.classList.toggle("hidden", !(isAva || isWaitingAi));
+      aiStepBtn.textContent = isAva
+        ? "Sljedeći AI potez"
+        : game && game.moves.length === 0
+          ? "Pokreni prvi AI potez"
+          : "Pokreni AI potez";
+      autoBtn.classList.toggle("hidden", !isAva);
+    }
+
+    function isHumanTurn() {
+      if (!game || game.game_over || editMode || inFlight) return false;
+      if (viewStep !== game.moves.length) return false;
+      if (game.mode === "hvh") return true;
+      if (game.mode === "hva") return game.current_player === game.human_player;
+      return false;
+    }
+
+    function updateStatusUI() {
+      if (!game) return;
+      if (game.game_over) {
+        const w = game.winner;
+        turnSwatch.style.background = w === 1 ? "var(--p1)" : "var(--p2)";
+        turnText.textContent = `Kraj partije — pobijedio Igrač ${w}`;
+      } else {
+        const cp = game.current_player;
+        turnSwatch.style.background = cp === 1 ? "var(--p1)" : "var(--p2)";
+        let role = "";
+        if (game.mode === "hva") {
+          role = cp === game.human_player ? " (tvoj potez)" : " (AI)";
+        } else if (game.mode === "ava") {
+          const kind = cp === 1 ? game.p1_agent : game.p2_agent;
+          role = kind === "negamax" ? " (Negamax)" : " (Slučajni)";
+        }
+        turnText.textContent = `Na potezu: Igrač ${cp}${role}`;
+      }
+
+      editBtn.disabled = game.moves.length > 0 || inFlight;
+      editBtn.classList.toggle("active-toggle", editMode);
+      undoBtn.disabled = game.moves.length === 0 || inFlight;
+      resetBtn.disabled = inFlight;
+      aiStepBtn.disabled = game.game_over || editMode || inFlight;
+      autoBtn.disabled = game.game_over;
+
+      repSlider.max = String(game.moves.length);
+      repSlider.value = String(viewStep);
+      repLabel.textContent = `Potez ${viewStep} / ${game.moves.length}`;
+      repStart.disabled = viewStep === 0;
+      repPrev.disabled = viewStep === 0;
+      repNext.disabled = viewStep === game.moves.length;
+      repEnd.disabled = viewStep === game.moves.length;
+
+      syncModeVisibility();
+      renderStats();
+      renderHistory();
+    }
+
+    function renderStats() {
+      const s = game ? game.last_stats : null;
+      statsBadges.innerHTML = "";
+      if (!s) {
+        stAgent.textContent = "-";
+        stDepth.textContent = "-";
+        stNodes.textContent = "-";
+        stTime.textContent = "-";
+        stTT.textContent = "-";
+        stBeta.textContent = "-";
+        return;
+      }
+      stAgent.textContent = s.agent === "random" ? "Slučajni" : "Negamax";
+      stDepth.textContent = s.agent === "random" ? "-" : String(s.completed_depth);
+      stNodes.textContent = String(s.nodes);
+      stTime.textContent = s.elapsed_ms.toFixed(1);
+      stTT.textContent = s.agent === "random" ? "-" : `${s.tt_hits} / ${s.tt_cutoffs}`;
+      stBeta.textContent = s.agent === "random" ? "-" : String(s.beta_cutoffs);
+
+      if (s.mirror_used) {
+        const b = document.createElement("span");
+        b.className = "badge gold";
+        b.textContent = `Ogledalo (${s.mirror_axis})`;
+        statsBadges.appendChild(b);
+      }
+      if (s.endgame_exact && s.endgame_solved) {
+        const b = document.createElement("span");
+        b.className = "badge gold";
+        b.textContent = "Dokazana završnica";
+        statsBadges.appendChild(b);
+      } else if (s.endgame_exact) {
+        const b = document.createElement("span");
+        b.className = "badge";
+        b.textContent = "Završnica ≤12 akt. (heuristika)";
+        statsBadges.appendChild(b);
+      }
+      if (s.agent === "negamax" && Math.abs(s.score) > 90000) {
+        const b = document.createElement("span");
+        b.className = "badge gold";
+        if (s.endgame_exact || s.score === 99999) {
+          b.textContent = s.score > 0 ? "Forsirana pobjeda" : "Forsiran poraz";
+        } else {
+          b.textContent = s.score > 0 ? "Izgledna pobjeda (radar)" : "Izgledan poraz (radar)";
+        }
+        statsBadges.appendChild(b);
+      }
+    }
+
+    function renderHistory() {
+      historyList.innerHTML = "";
+      if (!game || game.moves.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "msg";
+        empty.textContent = "Još nema odigranih poteza.";
+        historyList.appendChild(empty);
+        return;
+      }
+      game.moves.forEach((m, idx) => {
+        const row = document.createElement("div");
+        row.className = "history-item" + (viewStep === idx + 1 ? " active" : "");
+        const left = document.createElement("span");
+        left.textContent = `${idx + 1}. Igrač ${m.player}`;
+        left.style.color = m.player === 1 ? "var(--p1)" : "var(--p2)";
+        const right = document.createElement("span");
+        right.textContent = m.points.map(p => `(${p[0]},${p[1]})`).join(" ");
+        row.appendChild(left);
+        row.appendChild(right);
+        row.addEventListener("click", () => {
+          viewStep = idx + 1;
+          selected = [];
+          updateStatusUI();
+          drawBoard();
+        });
+        historyList.appendChild(row);
+      });
+    }
+
+    function computeLayout() {
+      const avail = Math.max(280, Math.min(560, Math.floor(canvasWrap.clientWidth - 4)));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.style.width = `${avail}px`;
+      canvas.style.height = `${avail}px`;
+      canvas.width = Math.floor(avail * dpr);
+      canvas.height = Math.floor(avail * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const pad = 34;
+      const sx = Math.max(1, game.width - 1);
+      const sy = Math.max(1, game.height - 1);
+      const step = Math.min((avail - pad * 2) / sx, (avail - pad * 2) / sy);
+      const offsetX = (avail - sx * step) / 2;
+      const offsetY = (avail - sy * step) / 2;
+      layout = { size: avail, offsetX, offsetY, step };
+    }
+
+    function toCanvas(x, y) {
+      return [
+        layout.offsetX + x * layout.step,
+        layout.offsetY + (game.height - 1 - y) * layout.step,
+      ];
+    }
+
+    function drawBoard() {
+      if (!game) return;
+      computeLayout();
+      ctx.clearRect(0, 0, layout.size, layout.size);
+
+      const { removed, blocked, limit } = buildReplaySets(viewStep);
+
+      ctx.strokeStyle = "rgba(82, 67, 78, 0.08)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < game.width; x++) {
+        const [x0, y0] = toCanvas(x, 0);
+        const [x1, y1] = toCanvas(x, game.height - 1);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+      for (let y = 0; y < game.height; y++) {
+        const [x0, y0] = toCanvas(0, y);
+        const [x1, y1] = toCanvas(game.width - 1, y);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+
+      const labelStep = Math.max(game.width, game.height) > 12 ? 2 : 1;
+      ctx.fillStyle = "#8a7a84";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let x = 0; x < game.width; x += labelStep) {
+        const [px, py] = toCanvas(x, 0);
+        ctx.fillText(String(x), px, py + 11);
+      }
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let y = 0; y < game.height; y += labelStep) {
+        const [px, py] = toCanvas(0, y);
+        ctx.fillText(String(y), px - 12, py);
+      }
+
+      for (let i = 0; i < limit; i++) {
+        const m = game.moves[i];
+        const pts = m.points.map(p => toCanvas(p[0], p[1]));
+        const isLast = i === limit - 1;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        ctx.lineTo(pts[1][0], pts[1][1]);
+        ctx.lineTo(pts[2][0], pts[2][1]);
+        ctx.closePath();
+        ctx.fillStyle = m.player === 1 ? "rgba(31, 58, 95, 0.14)" : "rgba(236, 174, 185, 0.36)";
+        ctx.fill();
+        ctx.strokeStyle = m.player === 1 ? "#1f3a5f" : "#b84a62";
+        ctx.lineWidth = isLast ? 2.8 : 2;
+        ctx.stroke();
+      }
+
+      if (selected.length > 0 && viewStep === game.moves.length) {
+        const selCoords = selected.map(idx => {
+          const x = idx % game.width;
+          const y = Math.floor(idx / game.width);
+          return toCanvas(x, y);
+        });
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = game.current_player === 1 ? "#1f3a5f" : "#b84a62";
+        ctx.lineWidth = 2;
+        if (selCoords.length === 2) {
+          ctx.beginPath();
+          ctx.moveTo(selCoords[0][0], selCoords[0][1]);
+          ctx.lineTo(selCoords[1][0], selCoords[1][1]);
+          if (hovered && !selected.includes(hovered.idx)) {
+            const hp = toCanvas(hovered.x, hovered.y);
+            ctx.lineTo(hp[0], hp[1]);
+            ctx.closePath();
+          }
+          ctx.stroke();
+        } else if (selCoords.length === 1 && hovered && hovered.idx !== selected[0]) {
+          const hp = toCanvas(hovered.x, hovered.y);
+          ctx.beginPath();
+          ctx.moveTo(selCoords[0][0], selCoords[0][1]);
+          ctx.lineTo(hp[0], hp[1]);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      const r = Math.max(3.5, Math.min(7, layout.step * 0.16));
+      for (let y = 0; y < game.height; y++) {
+        for (let x = 0; x < game.width; x++) {
+          const idx = y * game.width + x;
+          const k = keyOf(x, y);
+          const [px, py] = toCanvas(x, y);
+          const isRem = removed.has(k);
+          const isBlk = blocked.has(k);
+          const isSel = selected.includes(idx);
+          const isHov = hovered && hovered.idx === idx;
+
+          if (isHov) {
+            ctx.beginPath();
+            ctx.arc(px, py, r + 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = editMode ? "rgba(238, 221, 130, 0.55)" : "rgba(31, 58, 95, 0.14)";
+            ctx.fill();
+          }
+
+          if (isRem) {
+            const xr = Math.max(3.2, r * 0.85);
+            ctx.strokeStyle = "#b99ca5";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(px - xr, py - xr);
+            ctx.lineTo(px + xr, py + xr);
+            ctx.moveTo(px + xr, py - xr);
+            ctx.lineTo(px - xr, py + xr);
+            ctx.stroke();
+          } else if (isSel) {
+            ctx.beginPath();
+            ctx.arc(px, py, r + 1.5, 0, Math.PI * 2);
+            ctx.fillStyle = "#eedd82";
+            ctx.fill();
+            ctx.strokeStyle = "#1f3a5f";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else if (isBlk) {
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(2.6, r * 0.72), 0, Math.PI * 2);
+            ctx.fillStyle = "#8d7e88";
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            ctx.strokeStyle = "#52434e";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    function pickPoint(ev) {
+      if (!game) return null;
+      const rect = canvas.getBoundingClientRect();
+      const mx = ev.clientX - rect.left;
+      const my = ev.clientY - rect.top;
+      const maxDist = Math.max(10, layout.step * 0.42);
+      let best = null;
+      let bestD2 = maxDist * maxDist;
+
+      for (let y = 0; y < game.height; y++) {
+        for (let x = 0; x < game.width; x++) {
+          const [px, py] = toCanvas(x, y);
+          const dx = mx - px;
+          const dy = my - py;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= bestD2) {
+            bestD2 = d2;
+            best = { x, y, idx: y * game.width + x };
+          }
+        }
+      }
+      return best;
+    }
+
+    async function api(path, method = "GET", body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(path, opts);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Greška na serveru.");
+      }
+      return data;
+    }
+
+    function applyState(data) {
+      game = data;
+      viewStep = game.moves.length;
+      if (game.moves.length > 0) editMode = false;
+      updateStatusUI();
+      drawBoard();
+    }
+
+    async function runAiMove() {
+      if (!game || game.game_over || editMode || inFlight) return;
+      inFlight = true;
+      updateStatusUI();
+      setMsg("AI razmišlja...");
+      try {
+        const data = await api("/api/ai-move", "POST");
+        applyState(data);
+        if (game.game_over) {
+          stopAuto();
+          setMsg(`Partija završena — pobijedio je Igrač ${game.winner}.`);
+        } else {
+          setMsg("AI je odigrao potez.");
+          if (autoPlaying && game.mode === "ava") {
+            autoTimer = setTimeout(runAiMove, 180);
+          }
+        }
+      } catch (err) {
+        stopAuto();
+        setMsg(err.message, true);
+      } finally {
+        inFlight = false;
+        updateStatusUI();
+      }
+    }
+
+    async function submitHumanMove(points) {
+      inFlight = true;
+      updateStatusUI();
+      try {
+        const data = await api("/api/move", "POST", { points });
+        selected = [];
+        applyState(data);
+        if (game.game_over) {
+          setMsg(`Partija završena — pobijedio je Igrač ${game.winner}.`);
+        } else if (game.mode === "hva" && game.current_player !== game.human_player) {
+          inFlight = false;
+          await runAiMove();
+          return;
+        } else {
+          setMsg("Potez odigran. Odaberi tri nove slobodne tačke.");
+        }
+      } catch (err) {
+        selected = [];
+        setMsg(err.message, true);
+        drawBoard();
+      } finally {
+        inFlight = false;
+        updateStatusUI();
+      }
+    }
+
+    canvas.addEventListener("mousemove", ev => {
+      const next = pickPoint(ev);
+      const changed = (hovered === null) !== (next === null) || (hovered && next && hovered.idx !== next.idx);
+      if (changed) {
+        hovered = next;
+        drawBoard();
+      }
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      if (hovered !== null) {
+        hovered = null;
+        drawBoard();
+      }
+    });
+
+    canvas.addEventListener("click", async ev => {
+      const p = pickPoint(ev);
+      if (!p || !game || inFlight) return;
+
+      if (editMode) {
+        if (game.moves.length > 0) return;
+        try {
+          const data = await api("/api/toggle-removed", "POST", { x: p.x, y: p.y });
+          applyState(data);
+          setMsg(`Promijenjena tačka (${p.x}, ${p.y}).`);
+        } catch (err) {
+          setMsg(err.message, true);
+        }
+        return;
+      }
+
+      if (viewStep !== game.moves.length) {
+        setMsg("Za nastavak igre pomjeri klizač na zadnji potez.", true);
+        return;
+      }
+      if (!isHumanTurn()) return;
+
+      const { removed, blocked } = buildReplaySets(game.moves.length);
+      const k = keyOf(p.x, p.y);
+      if (removed.has(k) || blocked.has(k)) {
+        setMsg("Ta tačka nije slobodna.", true);
+        return;
+      }
+
+      const pos = selected.indexOf(p.idx);
+      if (pos !== -1) {
+        selected.splice(pos, 1);
+        drawBoard();
+        return;
+      }
+
+      selected.push(p.idx);
+      drawBoard();
+      if (selected.length === 3) {
+        await submitHumanMove([...selected]);
+      } else {
+        setMsg(`Odabrano ${selected.length}/3 tačke.`);
+      }
+    });
+
+    modeSel.addEventListener("change", syncModeVisibility);
+
+    editBtn.addEventListener("click", () => {
+      if (!game || game.moves.length > 0) return;
+      editMode = !editMode;
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+      if (editMode) {
+        setMsg("Klikni na tačke na mreži da ih izbaciš ili vratiš.");
+      } else if (game.mode === "hva" && game.current_player !== game.human_player) {
+        setMsg("Uređivanje završeno. Klikni 'Pokreni prvi AI potez'.");
+      } else {
+        setMsg("Uređivanje završeno. Odaberi tri slobodne tačke za trougao.");
+      }
+    });
+
+    undoBtn.addEventListener("click", async () => {
+      if (!game || game.moves.length === 0 || inFlight) return;
+      stopAuto();
+      const steps =
+        game.mode === "hva" && game.current_player === game.human_player && game.moves.length >= 2
+          ? 2
+          : 1;
+      try {
+        const data = await api("/api/undo", "POST", { steps });
+        selected = [];
+        applyState(data);
+        setMsg("Potez poništen.");
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    resetBtn.addEventListener("click", async () => {
+      if (inFlight) return;
+      stopAuto();
+      try {
+        const data = await api("/api/reset", "POST");
+        selected = [];
+        applyState(data);
+        if (data.mode === "hva" && !data.game_over && data.current_player !== data.human_player) {
+          setMsg("Potezi su obrisani (izbačene tačke su sačuvane). Po želji uredi ploču pa klikni 'Pokreni prvi AI potez'.");
+        } else {
+          setMsg("Potezi su obrisani; uklonjene tačke su sačuvane.");
+        }
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    newGameBtn.addEventListener("click", async () => {
+      stopAuto();
+      editMode = false;
+      selected = [];
+      const payload = {
+        width: Math.max(2, Math.min(20, parseInt(widthIn.value, 10) || 6)),
+        height: Math.max(2, Math.min(20, parseInt(heightIn.value, 10) || 6)),
+        mode: modeSel.value,
+        human_player: parseInt(humanSel.value, 10) || 1,
+        p1_agent: p1AgentSel.value,
+        p2_agent: p2AgentSel.value,
+        ai_depth: Math.max(1, Math.min(6, parseInt(depthIn.value, 10) || 4)),
+        ai_time_limit: Math.max(0.1, Math.min(15, parseFloat(timeIn.value) || 1.5)),
+        use_mirror: mirrorChk.checked,
+        use_symmetry: symChk.checked,
+      };
+      try {
+        const data = await api("/api/new", "POST", payload);
+        applyState(data);
+        if (data.mode === "hva" && !data.game_over && data.current_player !== data.human_player) {
+          setMsg("Nova partija je spremna. Po želji klikni 'Uređuj ploču' za izbacivanje tačaka, pa 'Pokreni prvi AI potez'.");
+        } else {
+          setMsg("Nova partija je spremna.");
+        }
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    });
+
+    aiStepBtn.addEventListener("click", () => runAiMove());
+
+    autoBtn.addEventListener("click", () => {
+      if (autoPlaying) {
+        stopAuto();
+        setMsg("Auto-igra zaustavljena.");
+        return;
+      }
+      if (!game || game.mode !== "ava" || game.game_over) return;
+      autoPlaying = true;
+      autoBtn.textContent = "Zaustavi";
+      autoBtn.classList.add("active-toggle");
+      runAiMove();
+    });
+
+    repSlider.addEventListener("input", () => {
+      viewStep = parseInt(repSlider.value, 10);
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+    });
+
+    repStart.addEventListener("click", () => {
+      viewStep = 0;
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+    });
+
+    repPrev.addEventListener("click", () => {
+      if (viewStep > 0) viewStep--;
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+    });
+
+    repNext.addEventListener("click", () => {
+      if (game && viewStep < game.moves.length) viewStep++;
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+    });
+
+    repEnd.addEventListener("click", () => {
+      if (game) viewStep = game.moves.length;
+      selected = [];
+      updateStatusUI();
+      drawBoard();
+    });
+
+    window.addEventListener("resize", () => {
+      if (game) drawBoard();
+    });
+
+    (async function init() {
+      try {
+        const data = await api("/api/state");
+        modeSel.value = data.mode;
+        widthIn.value = data.width;
+        heightIn.value = data.height;
+        humanSel.value = String(data.human_player);
+        p1AgentSel.value = data.p1_agent;
+        p2AgentSel.value = data.p2_agent;
+        depthIn.value = data.ai_depth;
+        timeIn.value = data.ai_time_limit;
+        mirrorChk.checked = data.use_mirror;
+        symChk.checked = data.use_symmetry;
+        applyState(data);
+      } catch (err) {
+        setMsg(err.message, true);
+      }
+    })();
+  </script>
+</body>
+</html>
