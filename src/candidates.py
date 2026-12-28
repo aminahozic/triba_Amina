@@ -30,7 +30,18 @@ def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, lis
         return True, []
 
     coords = board.coords
+    edge_cache: dict[int, bool] = {}
+
+    def edge_ok(a: int, b: int) -> bool:
+        key = (a << 10) | b if a < b else (b << 10) | a
+        res = edge_cache.get(key)
+        if res is None:
+            res = board.is_edge_legal(a, b)
+            edge_cache[key] = res
+        return res
+
     known_active = 0
+    dead_mask = 0
     active_count = 0
 
     for u in free:
@@ -38,17 +49,22 @@ def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, lis
             continue
         pu = coords[u]
         vis: list[int] = []
+        non_collinear_found = False
         found: tuple[int, int, int] | None = None
         for v in free:
-            if v == u or not board.is_edge_legal(u, v):
+            if v == u or ((dead_mask >> v) & 1) or not edge_ok(u, v):
                 continue
             pv = coords[v]
-            for w in vis:
-                if are_collinear(pu, pv, coords[w]):
-                    continue
-                if board.is_edge_legal(v, w):
-                    found = (u, v, w)
-                    break
+            if vis and not non_collinear_found:
+                if not are_collinear(pu, coords[vis[0]], pv):
+                    non_collinear_found = True
+            if non_collinear_found:
+                for w in vis:
+                    if are_collinear(pu, pv, coords[w]):
+                        continue
+                    if edge_ok(v, w):
+                        found = (u, v, w)
+                        break
             if found is not None:
                 break
             vis.append(v)
@@ -61,6 +77,8 @@ def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, lis
                     active_count += 1
             if active_count > limit:
                 return False, []
+        else:
+            dead_mask |= 1 << u
 
     return True, [i for i in free if (known_active >> i) & 1]
 
@@ -68,39 +86,50 @@ def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, lis
 def generate_all_legal_moves(
     board: TribaBoard,
     active_indices: list[int] | None = None,
+    limit: int | None = None,
 ) -> list[Triangle]:
     pts = active_indices if active_indices is not None else board.free_indices()
     n = len(pts)
     if n < 3:
         return []
 
-    adj: list[set[int]] = [set() for _ in range(n)]
+    adj_mask = [0] * n
     for i in range(n - 1):
         u = pts[i]
+        mask_i = 0
         for j in range(i + 1, n):
             if board.is_edge_legal(u, pts[j]):
-                adj[i].add(j)
+                mask_i |= 1 << j
+        adj_mask[i] = mask_i
 
     coords = board.coords
     moves: list[Triangle] = []
     for i in range(n - 2):
+        mi = adj_mask[i]
+        if not mi:
+            continue
         u = pts[i]
         pu = coords[u]
-        nbrs = sorted(adj[i])
-        m = len(nbrs)
-        for p_idx in range(m - 1):
-            j = nbrs[p_idx]
+        mj_iter = mi
+        while mj_iter:
+            lsb_j = mj_iter & -mj_iter
+            j = lsb_j.bit_length() - 1
+            mj_iter ^= lsb_j
+            common = mi & adj_mask[j]
+            if not common:
+                continue
             v = pts[j]
             pv = coords[v]
-            adj_j = adj[j]
-            for q_idx in range(p_idx + 1, m):
-                k = nbrs[q_idx]
-                if k not in adj_j:
-                    continue
+            while common:
+                lsb_k = common & -common
+                k = lsb_k.bit_length() - 1
+                common ^= lsb_k
                 w = pts[k]
                 if not are_collinear(pu, pv, coords[w]):
                     a, b, c = sorted((u, v, w))
                     moves.append((a, b, c))
+                    if limit is not None and len(moves) >= limit:
+                        return moves
     return moves
 
 
@@ -216,11 +245,22 @@ def _visible_neighbors_for_radar(
     u: int,
     free: list[int],
     max_rays: int,
+    edge_cache: dict[int, bool] | None = None,
 ) -> list[int]:
     coords = board.coords
     ux, uy = coords[u]
     others = [((coords[v][0] - ux) ** 2 + (coords[v][1] - uy) ** 2, v) for v in free if v != u]
     others.sort()
+
+    def is_ok(a: int, b: int) -> bool:
+        if edge_cache is None:
+            return board.is_edge_legal(a, b)
+        key = (a << 10) | b if a < b else (b << 10) | a
+        res = edge_cache.get(key)
+        if res is None:
+            res = board.is_edge_legal(a, b)
+            edge_cache[key] = res
+        return res
 
     near_target = max(3, max_rays - 3)
     vis: list[int] = []
@@ -229,7 +269,7 @@ def _visible_neighbors_for_radar(
     for _, v in others:
         if len(vis) >= near_target:
             break
-        if board.is_edge_legal(u, v):
+        if is_ok(u, v):
             vis.append(v)
             seen.add(v)
 
@@ -239,7 +279,7 @@ def _visible_neighbors_for_radar(
         for _, v in reversed(far_pool[::step]):
             if len(vis) >= max_rays:
                 break
-            if v not in seen and board.is_edge_legal(u, v):
+            if v not in seen and is_ok(u, v):
                 vis.append(v)
                 seen.add(v)
 
@@ -291,13 +331,23 @@ def generate_radar_candidates(
     for idx in free:
         free_mask |= 1 << idx
 
+    edge_cache: dict[int, bool] = {}
+
+    def edge_ok(a: int, b: int) -> bool:
+        key = (a << 10) | b if a < b else (b << 10) | a
+        res = edge_cache.get(key)
+        if res is None:
+            res = board.is_edge_legal(a, b)
+            edge_cache[key] = res
+        return res
+
     anchors = _choose_anchors(board, free, max_anchors)
     coords = board.coords
     seen_moves: set[Triangle] = set()
     candidates: list[CandidateInfo] = []
 
     for u in anchors:
-        vis = _visible_neighbors_for_radar(board, u, free, max_rays)
+        vis = _visible_neighbors_for_radar(board, u, free, max_rays, edge_cache=edge_cache)
         if len(vis) < 2:
             continue
         ordered = sort_by_polar_angle(coords[u], coords, vis)
@@ -315,15 +365,16 @@ def generate_radar_candidates(
                 move = tuple(sorted((u, v, w)))
                 if move in seen_moves:
                     continue
-                if not board.is_edge_legal(v, w):
+                if not edge_ok(v, w):
                     continue
                 seen_moves.add(move)
                 candidates.append(_score_candidate(board, free, free_mask, move))
 
     if not candidates:
-        fallback = generate_all_legal_moves(board, free)
-        for move in fallback[:max_moves]:
+        fallback = generate_all_legal_moves(board, free, limit=max_moves)
+        for move in fallback:
             candidates.append(_score_candidate(board, free, free_mask, move))
 
     candidates.sort(key=lambda c: c.priority, reverse=True)
     return candidates[:max_moves]
+

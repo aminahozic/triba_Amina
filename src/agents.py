@@ -209,9 +209,10 @@ class NegamaxAgent:
         alpha: int,
         beta: int,
         ply: int,
+        precomputed: tuple[list[CandidateInfo], bool, bool] | None = None,
     ) -> tuple[int, Triangle | None]:
         self.stats.nodes += 1
-        if self._deadline is not None and (self.stats.nodes & 63) == 0:
+        if self._deadline is not None and (ply > 0 or depth > 1):
             if time.perf_counter() >= self._deadline:
                 raise _SearchTimeout()
 
@@ -242,7 +243,10 @@ class NegamaxAgent:
                         self.stats.tt_cutoffs += 1
                         return tt_score, tt_move
 
-        candidates, is_terminal, is_exact = self._generate_node_moves(board, ply)
+        if precomputed is not None:
+            candidates, is_terminal, is_exact = precomputed
+        else:
+            candidates, is_terminal, is_exact = self._generate_node_moves(board, ply)
         if ply == 0 and is_exact:
             self.stats.endgame_exact = True
 
@@ -337,15 +341,22 @@ class NegamaxAgent:
             self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
             return None, self.stats
 
-
         self.stats.endgame_exact = is_exact
         best_move = init_candidates[0].move
         best_score = 0
+        root_info = (init_candidates, False, is_exact)
         self._deadline = (t0 + self.time_limit_s) if self.time_limit_s is not None else None
 
         for depth in range(1, self.max_depth + 1):
             try:
-                score, move = self._negamax(work, depth, -MATE_SCORE - 1, MATE_SCORE + 1, 0)
+                score, move = self._negamax(
+                    work,
+                    depth,
+                    -MATE_SCORE - 1,
+                    MATE_SCORE + 1,
+                    0,
+                    precomputed=root_info,
+                )
             except _SearchTimeout:
                 break
             if move is not None:
@@ -355,8 +366,7 @@ class NegamaxAgent:
                 self.stats.score = score
             if abs(best_score) > MATE_THRESHOLD:
                 break
-        
+
         self.stats.endgame_solved = bool(is_exact and abs(best_score) > MATE_THRESHOLD)
-        
         self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return best_move, self.stats
