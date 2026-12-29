@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Callable
 
 from src.geometry import (
     Point,
@@ -268,11 +269,12 @@ class TribaBoard:
         self.current_player = rec.player
         return rec
 
-    def has_legal_move(self) -> bool:
+    def first_legal_move(self, check_time: Callable[[], None] | None = None) -> Triangle | None:
+        """Prvi legalni trougao ili None, bez generisanja svih kombinacija."""
         free = self.free_indices()
         n = len(free)
         if n < 3:
-            return False
+            return None
 
         coords = self.coords
         edge_cache: dict[int, bool] = {}
@@ -286,11 +288,15 @@ class TribaBoard:
             return res
 
         for i in range(n - 2):
+            if check_time is not None:
+                check_time()
             u = free[i]
             pu = coords[u]
             vis: list[int] = []
             non_collinear_found = False
             for j in range(i + 1, n):
+                if check_time is not None and j % 32 == 0:
+                    check_time()
                 v = free[j]
                 if not edge_ok(u, v):
                     continue
@@ -303,10 +309,13 @@ class TribaBoard:
                         if are_collinear(pu, pv, coords[w]):
                             continue
                         if edge_ok(v, w):
-                            return True
+                            return (u, w, v)
                 vis.append(v)
-        return False
+        return None
 
+
+    def has_legal_move(self) -> bool:
+        return self.first_legal_move() is not None
 
     def copy(self) -> TribaBoard:
         clone = TribaBoard(self.width, self.height)

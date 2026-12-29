@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Callable
 
 from src.board import TribaBoard
 from src.geometry import (
@@ -24,7 +25,10 @@ class CandidateInfo:
     priority: int
 
 
-def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, list[int]]:
+def active_points_within_limit(
+    board: TribaBoard, limit: int,
+    check_time: Callable[[], None] | None = None,
+) -> tuple[bool, list[int]]:
     free = board.free_indices()
     if len(free) < 3:
         return True, []
@@ -45,13 +49,17 @@ def active_points_within_limit(board: TribaBoard, limit: int) -> tuple[bool, lis
     active_count = 0
 
     for u in free:
+        if check_time is not None:
+            check_time()
         if (known_active >> u) & 1:
             continue
         pu = coords[u]
         vis: list[int] = []
         non_collinear_found = False
         found: tuple[int, int, int] | None = None
-        for v in free:
+        for vi, v in enumerate(free):
+            if check_time is not None and vi % 32 == 0:
+                check_time()
             if v == u or ((dead_mask >> v) & 1) or not edge_ok(u, v):
                 continue
             pv = coords[v]
@@ -87,6 +95,7 @@ def generate_all_legal_moves(
     board: TribaBoard,
     active_indices: list[int] | None = None,
     limit: int | None = None,
+    check_time: Callable[[], None] | None = None,
 ) -> list[Triangle]:
     pts = active_indices if active_indices is not None else board.free_indices()
     n = len(pts)
@@ -95,6 +104,8 @@ def generate_all_legal_moves(
 
     adj_mask = [0] * n
     for i in range(n - 1):
+        if check_time is not None:
+            check_time()
         u = pts[i]
         mask_i = 0
         for j in range(i + 1, n):
@@ -105,6 +116,8 @@ def generate_all_legal_moves(
     coords = board.coords
     moves: list[Triangle] = []
     for i in range(n - 2):
+        if check_time is not None:
+            check_time()
         mi = adj_mask[i]
         if not mi:
             continue
@@ -217,7 +230,7 @@ def _choose_anchors(board: TribaBoard, free: list[int], max_anchors: int) -> lis
         scored.append((score, idx))
     scored.sort()
 
-    local_quota = max(2, max_anchors - 3)
+    local_quota = min(max_anchors, max(1, max_anchors - 3))
     anchors = [idx for _, idx in scored[:local_quota]]
     anchor_set = set(anchors)
 
@@ -246,6 +259,7 @@ def _visible_neighbors_for_radar(
     free: list[int],
     max_rays: int,
     edge_cache: dict[int, bool] | None = None,
+    check_time: Callable[[], None] | None = None,
 ) -> list[int]:
     coords = board.coords
     ux, uy = coords[u]
@@ -266,7 +280,9 @@ def _visible_neighbors_for_radar(
     vis: list[int] = []
     seen: set[int] = set()
 
-    for _, v in others:
+    for vi, (_, v) in enumerate(others):
+        if check_time is not None and vi % 32 == 0:
+            check_time()
         if len(vis) >= near_target:
             break
         if is_ok(u, v):
@@ -322,6 +338,7 @@ def generate_radar_candidates(
     max_moves: int = 24,
     max_anchors: int = 9,
     max_rays: int = 10,
+    check_time: Callable[[], None] | None = None,
 ) -> list[CandidateInfo]:
     free = board.free_indices()
     if len(free) < 3:
@@ -347,7 +364,9 @@ def generate_radar_candidates(
     candidates: list[CandidateInfo] = []
 
     for u in anchors:
-        vis = _visible_neighbors_for_radar(board, u, free, max_rays, edge_cache=edge_cache)
+        if check_time is not None:
+            check_time()
+        vis = _visible_neighbors_for_radar(board, u, free, max_rays, edge_cache=edge_cache, check_time=check_time)
         if len(vis) < 2:
             continue
         ordered = sort_by_polar_angle(coords[u], coords, vis)
@@ -355,6 +374,8 @@ def generate_radar_candidates(
         pu = coords[u]
 
         for i in range(m):
+            if check_time is not None:
+                check_time()
             for step in (1, 2):
                 if step == 2 and m <= 3:
                     continue
@@ -371,9 +392,11 @@ def generate_radar_candidates(
                 candidates.append(_score_candidate(board, free, free_mask, move))
 
     if not candidates:
-        fallback = generate_all_legal_moves(board, free, limit=max_moves)
-        for move in fallback:
-            candidates.append(_score_candidate(board, free, free_mask, move))
+        # Ako radar ne pronađe nijedan potez, traži makar jedan legalni.
+        # Ne treba graditi cijeli graf vidljivosti samo zbog rezervnog poteza.
+        fallback = board.first_legal_move(check_time=check_time)
+        if fallback is not None:
+            candidates.append(_score_candidate(board, free, free_mask, fallback))
 
     candidates.sort(key=lambda c: c.priority, reverse=True)
     return candidates[:max_moves]

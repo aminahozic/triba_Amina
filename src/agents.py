@@ -36,6 +36,9 @@ class SearchStats:
     mirror_used: bool = False
     mirror_axis: str | None = None
     elapsed_ms: float = 0.0
+    stop_reason: str = ""
+    partial_root_moves: int = 0
+    fallback_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,7 @@ class TTEntry:
     flag: int
     score: int
     best_move: Triangle | None
+    full_width: bool = False
 
 
 class _SearchTimeout(Exception):
@@ -103,7 +107,15 @@ class NegamaxAgent:
         endgame_active_threshold: int = 12,
         max_candidates: int = 24,
         max_tt_size: int = 200_000,
+        node_limit: int | None = None,
     ) -> None:
+        if max_depth < 1 or max_candidates < 1 or max_tt_size < 1:
+            raise ValueError("Dubina, broj kandidata i veličina TT-a moraju biti pozitivni.")
+        if time_limit_s is not None and time_limit_s < 0:
+            raise ValueError("Vremensko ograničenje ne može biti negativno.")
+        if node_limit is not None and node_limit < 1:
+            raise ValueError("Broj čvorova mora biti pozitivan.")
+        self.node_limit = node_limit
         self.max_depth = max_depth
         self.time_limit_s = time_limit_s
         self.use_tt = use_tt
@@ -120,6 +132,19 @@ class NegamaxAgent:
         self.history: dict[Triangle, int] = {}
         self.stats = SearchStats()
         self._deadline: float | None = None
+        self._partial_root: tuple[int, Triangle] | None = None
+
+    def _check_time(self) -> None:
+        if self._deadline is not None and time.perf_counter() >= self._deadline:
+            self.stats.stop_reason = "time_limit"
+            raise _SearchTimeout()
+
+    def _enter_node(self) -> None:
+        self._check_time()
+        if self.node_limit is not None and self.stats.nodes >= self.node_limit:
+            self.stats.stop_reason = "node_limit"
+            raise _SearchTimeout()
+        self.stats.nodes += 1
 
     def clear_tt(self) -> None:
         self.tt.clear()
@@ -152,31 +177,39 @@ class NegamaxAgent:
         self,
         board: TribaBoard,
         ply: int,
+        leaf: bool = False,
+        exact_parent: bool = False,
     ) -> tuple[list[CandidateInfo], bool, bool]:
-        if self.endgame_active_threshold > 0:
+        # Na listovima izbjegavamo skupu provjeru aktivnih tačaka ako
+        # nismo već u potpunoj završnici. Radar ima tačan rezervni test.
+        if self.endgame_active_threshold > 0 and (
+            not leaf or exact_parent
+            or len(board.free_indices()) <= self.endgame_active_threshold
+        ):
             is_endgame, active_pts = active_points_within_limit(
-                board, self.endgame_active_threshold
+                board, self.endgame_active_threshold, self._check_time
             )
             if is_endgame:
                 if len(active_pts) < 3:
                     return [], True, True
-                all_moves = generate_all_legal_moves(board, active_pts)
-                if not all_moves:
-                    return [], True, True
-                return (
-                    [CandidateInfo(m, 0, False, False, 0) for m in all_moves],
-                    False,
-                    True,
+                moves = generate_all_legal_moves(
+                    board, active_pts, check_time=self._check_time
                 )
-        elif not board.has_legal_move():
-            return [], True, False
+                return [CandidateInfo(m, 0, False, False, 0) for m in moves], not moves, True
 
-        candidates = generate_radar_candidates(board, max_moves=self.max_candidates)
-        if not candidates:
-            return [], True, False
-        if ply == 0:
-            return candidates, False, False
-        return candidates, False, False
+        # Na vrhu stabla više kandidata, u dubljim čvorovima manje,
+        # a na listovima mali uzorak za heurističku procjenu.
+        if leaf:
+            count, anchors, rays = min(8, self.max_candidates), 3, 6
+        elif ply == 0:
+            count, anchors, rays = self.max_candidates, 9, 10
+        else:
+            count, anchors, rays = min(16, self.max_candidates), 5, 8
+        candidates = generate_radar_candidates(
+            board, max_moves=count, max_anchors=anchors, max_rays=rays,
+            check_time=self._check_time,
+        )
+        return candidates, not candidates, False
 
     def _order_moves(
         self,
@@ -186,9 +219,8 @@ class NegamaxAgent:
         ply: int,
     ) -> list[CandidateInfo]:
         ordered = list(candidates)
-        if tt_move is not None and board.validate_move(*tt_move)[0]:
-            if all(c.move != tt_move for c in ordered):
-                ordered.insert(0, CandidateInfo(tt_move, 0, False, False, 0))
+        # TT samo mijenja redoslijed postojećih kandidata; ne mijenja
+        # definisani skup poteza u selektivnoj pretrazi.
 
         killer_list = self.killers.get(ply, ()) if self.use_killers_history else ()
 
@@ -210,13 +242,9 @@ class NegamaxAgent:
         beta: int,
         ply: int,
         precomputed: tuple[list[CandidateInfo], bool, bool] | None = None,
+        exact_parent: bool = False,
     ) -> tuple[int, Triangle | None]:
-        self.stats.nodes += 1
-        if self._deadline is not None and (ply > 0 or depth > 1):
-            if time.perf_counter() >= self._deadline:
-                raise _SearchTimeout()
-
-        orig_alpha = alpha
+        self._enter_node()
         tt_move: Triangle | None = None
         tt_key = 0
         sym_idx = 0
@@ -228,86 +256,101 @@ class NegamaxAgent:
                 self.stats.tt_hits += 1
                 if entry.best_move is not None:
                     tt_move = self._move_from_tt(board, entry.best_move, sym_idx)
-                if ply > 0 and entry.depth >= depth:
-                    tt_score = _score_from_tt(entry.score, ply)
+                # Skup radar-kandidata zavisi od prethodnog poteza.
+                # Zato rezultate selektivne pretrage NE koristimo kao
+                # matematički pouzdane granice za odsijecanje.
+                if ply > 0 and entry.full_width and entry.depth >= depth:
+                    score = _score_from_tt(entry.score, ply)
                     if entry.flag == TT_EXACT:
                         self.stats.tt_cutoffs += 1
-                        return tt_score, tt_move
+                        return score, tt_move
                     if entry.flag == TT_LOWER:
-                        if tt_score > alpha:
-                            alpha = tt_score
+                        alpha = max(alpha, score)
                     elif entry.flag == TT_UPPER:
-                        if tt_score < beta:
-                            beta = tt_score
+                        beta = min(beta, score)
                     if alpha >= beta:
                         self.stats.tt_cutoffs += 1
-                        return tt_score, tt_move
+                        return score, tt_move
+
+        # Granice prozora NAKON TT sužavanja.
+        orig_alpha, orig_beta = alpha, beta
 
         if precomputed is not None:
             candidates, is_terminal, is_exact = precomputed
         else:
-            candidates, is_terminal, is_exact = self._generate_node_moves(board, ply)
-        if ply == 0 and is_exact:
-            self.stats.endgame_exact = True
-
+            candidates, is_terminal, is_exact = self._generate_node_moves(
+                board, ply, leaf=depth <= 0, exact_parent=exact_parent
+            )
+        self._check_time()
         if is_terminal:
             return -MATE_SCORE + ply, None
 
-        for c in candidates:
-            if c.instant_win:
-                win_score = MATE_SCORE - (ply + 1)
+        # Preostale tačke na jednoj pravoj su dovoljan, ali ne nužan
+        # uslov da odabrani potez odmah završi partiju.
+        for candidate in candidates:
+            if candidate.instant_win:
+                score = MATE_SCORE - ply - 1
                 if self.use_tt:
                     self.tt[tt_key] = TTEntry(
-                        depth=depth,
-                        flag=TT_EXACT,
-                        score=_score_to_tt(win_score, ply),
-                        best_move=self._move_to_tt(board, c.move, sym_idx),
+                        depth, TT_EXACT, _score_to_tt(score, ply),
+                        self._move_to_tt(board, candidate.move, sym_idx),
+                        True,  # neposredna pobjeda je dokazana, i bez punog skupa
                     )
-                return win_score, c.move
+                return score, candidate.move
 
         if depth <= 0:
-            return evaluate_position(board, candidates), None
+            # Broj legalnih poteza u punoj završnici je invarijantan
+            # na simetrije i redoslijed poteza. To je jeftina procjena,
+            # ne tvrdnja da su sve završnice matematički riješene.
+            score = min(len(candidates), 24) if is_exact else evaluate_position(board, candidates)
+            self._check_time()
+            return score, None
 
         ordered = self._order_moves(board, candidates, tt_move, ply)
-        best_score = -MATE_SCORE - 10
+        best_score = -MATE_SCORE - 1
         best_move = ordered[0].move
 
-        for c in ordered:
-            move = c.move
-            board.apply_move(move[0], move[1], move[2], validate=False)
+        for candidate in ordered:
+            self._check_time()
+            move = candidate.move
+            board.apply_move(*move, validate=False)
             try:
-                child_score, _ = self._negamax(board, depth - 1, -beta, -alpha, ply + 1)
+                child_score, _ = self._negamax(
+                    board, depth - 1, -beta, -alpha, ply + 1,
+                    exact_parent=is_exact,
+                )
                 score = -child_score
             finally:
                 board.undo_move()
 
             if score > best_score:
-                best_score = score
-                best_move = move
+                best_score, best_move = score, move
+            if ply == 0:
+                self._partial_root = (best_score, best_move)
+                self.stats.partial_root_moves += 1
 
-            if score > alpha:
-                alpha = score
-                if alpha >= beta:
-                    self.stats.beta_cutoffs += 1
-                    if self.use_killers_history:
-                        self._record_killer(ply, move)
-                        self.history[move] = self.history.get(move, 0) + depth * depth
-                    break
+            alpha = max(alpha, score)
+            if alpha >= beta:
+                self.stats.beta_cutoffs += 1
+                if self.use_killers_history:
+                    self._record_killer(ply, move)
+                    self.history[move] = self.history.get(move, 0) + depth * depth
+                break
 
-        if self.use_tt:
-            if best_score <= orig_alpha:
-                flag = TT_UPPER
-            elif best_score >= beta:
-                flag = TT_LOWER
-            else:
-                flag = TT_EXACT
-            self.tt[tt_key] = TTEntry(
-                depth=depth,
-                flag=flag,
-                score=_score_to_tt(best_score, ply),
-                best_move=self._move_to_tt(board, best_move, sym_idx),
+        if self.use_tt and len(self.tt) < self.max_tt_size:
+            flag = (
+                TT_UPPER if best_score <= orig_alpha
+                else TT_LOWER if best_score >= orig_beta
+                else TT_EXACT
             )
-
+            # Potpuna završnica ima sve legalne poteze; poslije poteza
+            # broj aktivnih tačaka ne može porasti.
+            old = self.tt.get(tt_key)
+            if old is None or not old.full_width or (is_exact and depth >= old.depth):
+                self.tt[tt_key] = TTEntry(
+                    depth, flag, _score_to_tt(best_score, ply),
+                    self._move_to_tt(board, best_move, sym_idx), is_exact,
+                )
         return best_score, best_move
 
     def choose_move(self, board: TribaBoard) -> tuple[Triangle | None, SearchStats]:
@@ -315,58 +358,82 @@ class NegamaxAgent:
         self.stats = SearchStats()
         self.killers.clear()
         self.history.clear()
+        self._partial_root = None
+        self._deadline = (
+            t0 + self.time_limit_s if self.time_limit_s is not None else None
+        )
+
+        def finish(move: Triangle | None) -> tuple[Triangle | None, SearchStats]:
+            self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000
+            return move, self.stats
 
         sig = (board.width, board.height, board.removed_mask)
-        if self._tt_sig != sig or len(self.tt) > self.max_tt_size:
+        if self._tt_sig != sig or len(self.tt) >= self.max_tt_size:
             self.tt.clear()
             self._tt_sig = sig
 
         work = board.copy()
-
         if self.use_mirror:
-            mirror_res = get_mirror_move(work)
-            if mirror_res is not None:
-                m_move, m_axis = mirror_res
+            result = get_mirror_move(work)
+            if result is not None:
+                move, axis = result
                 self.stats.mirror_used = True
-                self.stats.mirror_axis = m_axis
+                self.stats.mirror_axis = axis
                 self.stats.nodes = 1
-                self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
-                return m_move, self.stats
+                self.stats.stop_reason = "mirror"
+                return finish(move)
 
-        init_candidates, is_terminal, is_exact = self._generate_node_moves(work, 0)
-        if is_terminal:
-            self.stats.endgame_exact = is_exact
+        try:
+            initial = self._generate_node_moves(work, 0)
+        except _SearchTimeout:
+            # Rok je mekan: uvijek treba vratiti legalan potez ili
+            # dokazati da ga nema, čak i ako ova provjera prekorači rok.
+            self.stats.fallback_used = True
+            fallback = work.first_legal_move()
+            if fallback is None:
+                self.stats.score = -MATE_SCORE
+                self.stats.endgame_solved = True
+            return finish(fallback)
+
+        candidates, terminal, is_exact = initial
+        self.stats.endgame_exact = is_exact
+        if terminal:
             self.stats.endgame_solved = True
             self.stats.score = -MATE_SCORE
-            self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            return None, self.stats
+            self.stats.stop_reason = "terminal"
+            return finish(None)
 
-        self.stats.endgame_exact = is_exact
-        best_move = init_candidates[0].move
+        best_move = candidates[0].move
         best_score = 0
-        root_info = (init_candidates, False, is_exact)
-        self._deadline = (t0 + self.time_limit_s) if self.time_limit_s is not None else None
-
         for depth in range(1, self.max_depth + 1):
+            self._partial_root = None
+            self.stats.partial_root_moves = 0
             try:
                 score, move = self._negamax(
-                    work,
-                    depth,
-                    -MATE_SCORE - 1,
-                    MATE_SCORE + 1,
-                    0,
-                    precomputed=root_info,
+                    work, depth, -MATE_SCORE - 1, MATE_SCORE + 1,
+                    0, precomputed=initial,
                 )
             except _SearchTimeout:
+                # Ako još nemamo potpunu iteraciju, iskoristi najbolje
+                # među stvarno pregledanim korijenskim potezima.
+                if self.stats.completed_depth == 0 and self._partial_root is not None:
+                    best_score, best_move = self._partial_root
                 break
             if move is not None:
-                best_move = move
-                best_score = score
+                best_move, best_score = move, score
                 self.stats.completed_depth = depth
-                self.stats.score = score
-            if abs(best_score) > MATE_THRESHOLD:
+            if (is_exact and abs(best_score) > MATE_THRESHOLD) or best_score == MATE_SCORE - 1:
+                self.stats.stop_reason = "mate"
                 break
 
-        self.stats.endgame_solved = bool(is_exact and abs(best_score) > MATE_THRESHOLD)
-        self.stats.elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        return best_move, self.stats
+        if not self.stats.stop_reason:
+            self.stats.stop_reason = "max_depth"
+        self.stats.fallback_used = self.stats.completed_depth == 0 and self._partial_root is None
+        self.stats.endgame_solved = bool(
+            is_exact and self.stats.completed_depth > 0 and abs(best_score) > MATE_THRESHOLD
+        )
+        # Visok rezultat iz selektivnog stabla nije dokaz matiranja.
+        if not is_exact and best_score != MATE_SCORE - 1:
+            best_score = max(-MATE_THRESHOLD + 1, min(MATE_THRESHOLD - 1, best_score))
+        self.stats.score = best_score
+        return finish(best_move)

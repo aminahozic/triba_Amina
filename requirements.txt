@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30
 pydantic>=2.7
 matplotlib>=3.8
 pytest>=8.2
+

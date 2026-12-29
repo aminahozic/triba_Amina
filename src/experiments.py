@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+from itertools import combinations
 import json
 import math
 from pathlib import Path
@@ -11,11 +12,33 @@ import random
 import sys
 import time
 
-from src.agents import NegamaxAgent
+from src.agents import NegamaxAgent, SearchStats
 from src.board import TribaBoard
 from src.geometry import are_collinear
 
 RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
+EXP1_BOARDS = [(6, 6), (10, 10), (20, 20)]
+EXP2_SMALL = [(3, 3), (3, 4), (4, 3), (5, 3), (4, 5)]
+EXP2_LARGE = [(5, 5), (5, 6), (6, 7), (9, 10), (19, 20)]
+
+
+def source_fingerprint() -> str:
+    """Identitet Python koda; nastavak se ne miješa s drugom verzijom."""
+    sha = hashlib.sha256()
+    for path in sorted(Path(__file__).resolve().parent.glob("*.py")):
+        sha.update(path.name.encode("utf-8"))
+        sha.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return sha.hexdigest()
+
+
+def time_label(limit: float | None) -> str:
+    return "bez vremenskog limita" if limit is None else f"{limit * 1000:.0f} ms/potez"
+
+
+def write_json(path: Path, data: object) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
 
 
 def derive_seed(*parts: object) -> int:
@@ -94,54 +117,96 @@ class SeededRandomAgent:
         return chosen
 
 
-def play_ai_vs_random(
-    width: int,
-    height: int,
+def play_game(
+    initial_board: TribaBoard,
     ai_player: int,
     ai_agent: NegamaxAgent,
-    random_agent: SeededRandomAgent,
+    opponent: SeededRandomAgent | NegamaxAgent,
+    target_depth: int,
 ) -> dict:
-    board = TribaBoard(width, height)
+    board = initial_board.copy()
     ai_agent.clear_tt()
+    if isinstance(opponent, NegamaxAgent):
+        opponent.clear_tt()
+    t0 = time.perf_counter()
+    initial_moves = len(board.moves)
+    ai_moves = ai_nodes = ai_depth_sum = full_depth_moves = 0
+    mirror_moves = zero_depth_moves = fallback_moves = partial_depth_moves = 0
+    time_limit_moves = node_limit_moves = 0
+    ai_time_ms = max_ai_time_ms = 0.0
 
-    total_moves = 0
-    ai_moves = 0
-    ai_time_ms = 0.0
-    ai_nodes = 0
-    ai_depth_sum = 0
-
-    while True:
+    while board.has_legal_move():
         if board.current_player == ai_player:
             move, stats = ai_agent.choose_move(board)
             if move is None:
-                winner = 3 - board.current_player
-                break
+                raise RuntimeError("AI je vratio None iako legalan potez postoji.")
             ai_moves += 1
             ai_time_ms += stats.elapsed_ms
+            max_ai_time_ms = max(max_ai_time_ms, stats.elapsed_ms)
             ai_nodes += stats.nodes
             ai_depth_sum += stats.completed_depth
+            if stats.mirror_used:
+                mirror_moves += 1
+            else:
+                if stats.completed_depth == 0:
+                    zero_depth_moves += 1
+                    if stats.partial_root_moves:
+                        partial_depth_moves += 1
+                full_depth_moves += int(stats.completed_depth >= target_depth)
+            fallback_moves += int(stats.fallback_used)
+            time_limit_moves += int(stats.stop_reason == "time_limit")
+            node_limit_moves += int(stats.stop_reason == "node_limit")
         else:
-            move = random_agent.choose_move(board)
+            if isinstance(opponent, NegamaxAgent):
+                move, _ = opponent.choose_move(board)
+            else:
+                move = opponent.choose_move(board)
             if move is None:
-                winner = 3 - board.current_player
-                break
+                raise RuntimeError("Protivnik je vratio None iako legalan potez postoji.")
+        # Za eksperimente je važnija ispravnost od male uštede vremena.
+        board.apply_move(*move, validate=True)
 
-        board.apply_move(move[0], move[1], move[2], validate=False)
-        total_moves += 1
-        if not board.has_legal_move():
-            winner = 3 - board.current_player
-            break
-
-    ai_won = 1 if winner == ai_player else 0
+    winner = 3 - board.current_player
+    ai_won = int(winner == ai_player)
+    search_moves = ai_moves - mirror_moves
+    history = [
+        {"player": rec.player, "points": rec.points} for rec in board.moves
+    ]
     return {
         "winner": winner,
         "ai_won": ai_won,
-        "total_moves": total_moves,
+        "total_moves": len(board.moves) - initial_moves,
         "ai_moves": ai_moves,
-        "avg_ai_time_ms": (ai_time_ms / ai_moves) if ai_moves else 0.0,
-        "avg_ai_depth": (ai_depth_sum / ai_moves) if ai_moves else 0.0,
-        "avg_ai_nodes": (ai_nodes / ai_moves) if ai_moves else 0.0,
+        "ai_search_moves": search_moves,
+        "mirror_moves": mirror_moves,
+        "zero_depth_moves": zero_depth_moves,
+        "partial_depth_moves": partial_depth_moves,
+        "fallback_moves": fallback_moves,
+        "time_limit_moves": time_limit_moves,
+        "node_limit_moves": node_limit_moves,
+        "ai_time_ms_total": round(ai_time_ms, 4),
+        "max_ai_time_ms": round(max_ai_time_ms, 3),
+        "ai_nodes_total": ai_nodes,
+        "ai_depth_sum": ai_depth_sum,
+        "full_depth_moves": full_depth_moves,
+        "avg_ai_time_ms": round(ai_time_ms / ai_moves, 3) if ai_moves else 0.0,
+        "avg_ai_depth": round(ai_depth_sum / search_moves, 3) if search_moves else 0.0,
+        "avg_ai_nodes": round(ai_nodes / ai_moves, 3) if ai_moves else 0.0,
+        "game_time_s": round(time.perf_counter() - t0, 4),
+        # Gubitničke partije se mogu tačno rekonstruisati (uključujući
+        # eventualne početne poteze u eksperimentu 3).
+        "move_history": json.dumps(history, ensure_ascii=False) if not ai_won else "",
     }
+
+
+def play_ai_vs_random(
+    width: int, height: int, ai_player: int,
+    ai_agent: NegamaxAgent, random_agent: SeededRandomAgent,
+) -> dict:
+    return play_game(
+        TribaBoard(width, height), ai_player, ai_agent,
+        random_agent, ai_agent.max_depth,
+    )
 
 
 def generate_starting_positions(
@@ -201,54 +266,7 @@ def play_exp3_game(
     random_agent: SeededRandomAgent,
     target_depth: int,
 ) -> dict:
-    board = initial_board.copy()
-    ai_agent.clear_tt()
-
-    total_moves = 0
-    ai_moves = 0
-    ai_time_ms_total = 0.0
-    ai_nodes_total = 0
-    ai_depth_sum = 0
-    full_depth_moves = 0
-
-    while True:
-        if board.current_player == ai_player:
-            move, stats = ai_agent.choose_move(board)
-            if move is None:
-                winner = 3 - board.current_player
-                break
-            ai_moves += 1
-            ai_time_ms_total += stats.elapsed_ms
-            ai_nodes_total += stats.nodes
-            ai_depth_sum += stats.completed_depth
-            if stats.completed_depth >= target_depth:
-                full_depth_moves += 1
-        else:
-            move = random_agent.choose_move(board)
-            if move is None:
-                winner = 3 - board.current_player
-                break
-
-        board.apply_move(move[0], move[1], move[2], validate=False)
-        total_moves += 1
-        if not board.has_legal_move():
-            winner = 3 - board.current_player
-            break
-
-    ai_won = 1 if winner == ai_player else 0
-    return {
-        "winner": winner,
-        "ai_won": ai_won,
-        "total_moves": total_moves,
-        "ai_moves": ai_moves,
-        "ai_time_ms_total": round(ai_time_ms_total, 4),
-        "ai_nodes_total": ai_nodes_total,
-        "ai_depth_sum": ai_depth_sum,
-        "full_depth_moves": full_depth_moves,
-        "avg_ai_time_ms": round((ai_time_ms_total / ai_moves) if ai_moves else 0.0, 3),
-        "avg_ai_nodes": round((ai_nodes_total / ai_moves) if ai_moves else 0.0, 2),
-        "avg_ai_depth": round((ai_depth_sum / ai_moves) if ai_moves else 0.0, 2),
-    }
+    return play_game(initial_board, ai_player, ai_agent, random_agent, target_depth)
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
@@ -258,6 +276,34 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def append_csv(path: Path, row: dict) -> None:
+    """Zapis odmah poslije svake partije; podaci ostaju nakon prekida."""
+    empty = not path.exists() or path.stat().st_size == 0
+    with path.open("a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(row))
+        if empty:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+def load_exp1_rows(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    int_fields = {
+        "game_idx", "game_seed", "winner", "ai_won", "total_moves",
+        "ai_moves", "ai_search_moves", "mirror_moves", "zero_depth_moves",
+        "partial_depth_moves", "fallback_moves", "time_limit_moves", "node_limit_moves", "ai_nodes_total",
+        "ai_depth_sum", "full_depth_moves",
+    }
+    text_fields = {"board", "ai_role", "move_history"}
+    with path.open(newline="", encoding="utf-8") as f:
+        return [
+            {k: v if k in text_fields else int(v) if k in int_fields else float(v)
+             for k, v in row.items()}
+            for row in csv.DictReader(f)
+        ]
 
 
 def try_import_plt():
@@ -274,98 +320,121 @@ def try_import_plt():
 
 
 def summarize_role(
-    board_label: str,
-    role_label: str,
-    subset: list[dict],
-    time_limit_s: float,
-    max_depth: int,
-    seed: int,
+    board_label: str, role_label: str, subset: list[dict],
+    time_limit_s: float | None, max_depth: int, seed: int,
+    node_limit: int | None = None,
 ) -> dict:
     n = len(subset)
     wins = sum(r["ai_won"] for r in subset)
-    losses = n - wins
     ci_low, ci_high = wilson_ci_95(wins, n)
+    ai_moves = sum(r["ai_moves"] for r in subset)
+    search_moves = sum(r["ai_search_moves"] for r in subset)
     return {
         "board": board_label,
         "role": role_label,
         "games": n,
         "wins": wins,
-        "losses": losses,
-        "win_rate_pct": round((wins / n) * 100.0, 2) if n else 0.0,
+        "losses": n - wins,
+        "win_rate_pct": round(wins / n * 100, 2) if n else 0.0,
         "ci95_low_pct": round(ci_low, 2),
         "ci95_high_pct": round(ci_high, 2),
         "avg_game_moves": round(sum(r["total_moves"] for r in subset) / n, 2) if n else 0.0,
-        "avg_ai_time_ms": round(sum(r["avg_ai_time_ms"] for r in subset) / n, 2) if n else 0.0,
-        "avg_ai_depth": round(sum(r["avg_ai_depth"] for r in subset) / n, 2) if n else 0.0,
-        "avg_ai_nodes": round(sum(r["avg_ai_nodes"] for r in subset) / n, 2) if n else 0.0,
+        "avg_ai_time_ms": round(sum(r["ai_time_ms_total"] for r in subset) / ai_moves, 2) if ai_moves else 0.0,
+        "max_ai_time_ms": max((r["max_ai_time_ms"] for r in subset), default=0),
+        "avg_ai_depth": round(sum(r["ai_depth_sum"] for r in subset) / search_moves, 2) if search_moves else 0.0,
+        "avg_ai_nodes": round(sum(r["ai_nodes_total"] for r in subset) / ai_moves, 2) if ai_moves else 0.0,
+        "zero_depth_pct": round(sum(r["zero_depth_moves"] for r in subset) / search_moves * 100, 2) if search_moves else 0.0,
+        "fallback_moves": sum(r["fallback_moves"] for r in subset),
+        "time_limit_moves": sum(r["time_limit_moves"] for r in subset),
+        "node_limit_moves": sum(r["node_limit_moves"] for r in subset),
+        "mirror_moves": sum(r["mirror_moves"] for r in subset),
+        "wall_game_time_s": round(sum(r["game_time_s"] for r in subset), 2),
         "time_limit_s": time_limit_s,
+        "node_limit": node_limit,
         "max_depth": max_depth,
         "seed": seed,
     }
 
 
-def run_exp1(games_per_board: int, time_limit_s: float, max_depth: int, base_seed: int) -> None:
-    if games_per_board < 2 or games_per_board % 2 != 0:
+def run_exp1(
+    games_per_board: int, time_limit_s: float | None, max_depth: int,
+    base_seed: int, node_limit: int | None = None,
+    boards: list[tuple[int, int]] | None = None, resume: bool = False,
+) -> None:
+    if games_per_board < 2 or games_per_board % 2:
         raise ValueError("Broj partija za exp1 mora biti paran broj >= 2.")
+    boards = boards or EXP1_BOARDS
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    games_path = RESULTS_DIR / "exp1_ai_vs_random_games.csv"
+    config_path = RESULTS_DIR / "exp1_config.json"
+    config = {
+        "games_per_board": games_per_board,
+        "boards": [f"{w}x{h}" for w, h in boards],
+        "time_limit_s": time_limit_s, "node_limit": node_limit,
+        "max_depth": max_depth, "seed": base_seed,
+        "source_sha256": source_fingerprint(),
+        "python_version": sys.version.split()[0],
+        "platform": platform.platform(),
+        "use_mirror": True, "use_symmetry": True,
+    }
+    if resume:
+        if not config_path.exists():
+            raise ValueError("Nema exp1_config.json za nastavak; pokreni novi eksperiment.")
+        if json.loads(config_path.read_text(encoding="utf-8")) != config:
+            raise ValueError("Postavke, okruženje ili kod se razlikuju od započetog eksperimenta.")
+    else:
+        if config_path.exists() or games_path.exists():
+            raise FileExistsError("Rezultati već postoje. Koristi --resume ili drugi --output-dir.")
+        write_json(config_path, config)
 
-    boards = [(6, 6), (10, 10), (20, 20)]
+    game_rows = load_exp1_rows(games_path) if resume else []
+    saved = {(r["board"], r["ai_role"], r["game_idx"]): r for r in game_rows}
+    if len(saved) != len(game_rows):
+        raise ValueError("CSV sadrži duplirane partije; provjeri ga prije nastavka.")
     per_role = games_per_board // 2
-    game_rows: list[dict] = []
     summary_rows: list[dict] = []
-
-    print(f"\n=== Eksperiment 1: AI vs Slucajni ({games_per_board} partija/tabli, {time_limit_s*1000:.0f} ms/potez, seed={base_seed}) ===")
+    print(f"\n=== Eksperiment 1: AI vs slučajni ({games_per_board}/tabli, {time_label(time_limit_s)}, seed={base_seed}) ===")
 
     for w, h in boards:
         label = f"{w}x{h}"
         board_rows: list[dict] = []
         agent = NegamaxAgent(
-            max_depth=max_depth,
-            time_limit_s=time_limit_s,
-            use_mirror=True,
-            use_symmetry=True,
+            max_depth=max_depth, time_limit_s=time_limit_s, node_limit=node_limit,
+            use_mirror=True, use_symmetry=True,
         )
-
         for ai_player in (1, 2):
             role_label = f"P{ai_player}"
-            role_rows: list[dict] = []
+            role_rows = []
             t0 = time.perf_counter()
-
+            new_games = 0
             for g_idx in range(per_role):
-                g_seed = derive_seed("exp1", base_seed, label, role_label, g_idx)
-                rng_agent = SeededRandomAgent(g_seed)
-                res = play_ai_vs_random(w, h, ai_player, agent, rng_agent)
-                row = {
-                    "board": label,
-                    "ai_role": role_label,
-                    "game_idx": g_idx,
-                    "game_seed": g_seed,
-                    **res,
-                }
+                key = (label, role_label, g_idx)
+                if key in saved:
+                    row = saved[key]
+                else:
+                    g_seed = derive_seed("exp1", base_seed, label, role_label, g_idx)
+                    result = play_ai_vs_random(w, h, ai_player, agent, SeededRandomAgent(g_seed))
+                    row = {"board": label, "ai_role": role_label,
+                           "game_idx": g_idx, "game_seed": g_seed, **result}
+                    append_csv(games_path, row)
+                    new_games += 1
                 role_rows.append(row)
                 board_rows.append(row)
-                game_rows.append(row)
-
                 done = g_idx + 1
-                if done == 1 or done % 50 == 0 or done == per_role:
+                if done == 1 or done % 10 == 0 or done == per_role:
                     elapsed = time.perf_counter() - t0
-                    wins_so_far = sum(r["ai_won"] for r in role_rows)
-                    eta = (elapsed / done) * (per_role - done)
-                    print(
-                        f"  [{label} | {role_label}] {done}/{per_role} "
-                        f"pobjeda={wins_so_far} ({wins_so_far / done * 100:.1f}%) "
-                        f"proteklo={elapsed:.1f}s ETA={eta:.1f}s"
-                    )
-
-            summary_rows.append(
-                summarize_role(label, role_label, role_rows, time_limit_s, max_depth, base_seed)
-            )
-
-        summary_rows.append(
-            summarize_role(label, "TOTAL", board_rows, time_limit_s, max_depth, base_seed)
-        )
-
-    write_csv(RESULTS_DIR / "exp1_ai_vs_random_games.csv", game_rows)
-    write_csv(RESULTS_DIR / "exp1_ai_vs_random_summary.csv", summary_rows)
+                    wins = sum(r["ai_won"] for r in role_rows)
+                    eta = elapsed / new_games * (per_role - done) if new_games else 0
+                    print(f"  [{label} | {role_label}] {done}/{per_role}, pobjede={wins}, "
+                          f"proteklo={elapsed:.1f}s, ETA ove grupe={eta:.1f}s", flush=True)
+            summary_rows.append(summarize_role(
+                label, role_label, role_rows, time_limit_s, max_depth, base_seed, node_limit
+            ))
+        summary_rows.append(summarize_role(
+            label, "TOTAL", board_rows, time_limit_s, max_depth, base_seed, node_limit
+        ))
+        # Ažurira se nakon svake završene table.
+        write_csv(RESULTS_DIR / "exp1_ai_vs_random_summary.csv", summary_rows)
 
     print("\nRezime Eksperimenta 1:")
     for r in summary_rows:
@@ -415,7 +484,7 @@ def run_exp1(games_per_board: int, time_limit_s: float, max_depth: int, base_see
             color="#b84a62",
         )
         ax.set_title(
-            f"AI vs Slučajni igrač ({games_per_board} partija/tabli, {time_limit_s*1000:.0f} ms/potez, seed={base_seed})",
+            f"AI vs Slučajni igrač ({games_per_board} partija/tabli, {time_label(time_limit_s)}, seed={base_seed})",
             color="#1f3a5f",
             fontsize=11.5,
         )
@@ -444,115 +513,154 @@ def run_exp1(games_per_board: int, time_limit_s: float, max_depth: int, base_see
         plt.close(fig)
 
 
-def run_exp2(exp2_depth: int, base_seed: int) -> None:
-    print(f"\n=== Eksperiment 2: Ablacija simetrijske redukcije u TT-u (max_depth={exp2_depth}, seed={base_seed}) ===")
+def exact_can_win(
+    board: TribaBoard, memo: dict[tuple[tuple[int, int, int], ...], bool]
+) -> bool:
+    """Nezavisna potpuna pretraga za MALE table: bez radara, TT heša i heuristike."""
+    key = tuple(sorted(rec.move for rec in board.moves))
+    if key in memo:
+        return memo[key]
+    for move in combinations(board.free_indices(), 3):
+        if not board.validate_move(*move)[0]:
+            continue
+        board.apply_move(*move, validate=True)
+        try:
+            opponent_wins = exact_can_win(board, memo)
+        finally:
+            board.undo_move()
+        if not opponent_wins:
+            memo[key] = True
+            return True
+    memo[key] = False
+    return False
 
-    cases: list[tuple[str, int, int, int, list[tuple[tuple[int, int], tuple[int, int], tuple[int, int]]]]] = [
-        ("4x4_prazna", 4, 4, min(exp2_depth, 4), []),
-        ("4x4_ugao", 4, 4, min(exp2_depth, 4), [((0, 0), (1, 0), (0, 1))]),
-        ("5x5_prazna", 5, 5, min(exp2_depth, 3), []),
-        ("5x5_dva_ugla", 5, 5, min(exp2_depth, 3), [((0, 0), (1, 0), (0, 1)), ((4, 4), (3, 4), (4, 3))]),
-        ("6x6_prazna", 6, 6, min(exp2_depth, 3), []),
-        ("6x6_ugao", 6, 6, min(exp2_depth, 3), [((0, 0), (2, 0), (0, 2))]),
-        ("6x6_centar", 6, 6, min(exp2_depth, 3), [((2, 2), (3, 2), (2, 3))]),
-        ("6x6_dva_poteza", 6, 6, min(exp2_depth, 3), [((0, 0), (1, 0), (0, 1)), ((5, 5), (4, 5), (5, 4))]),
-        ("8x8_prazna", 8, 8, min(exp2_depth, 2), []),
-        ("8x8_dva_poteza", 8, 8, min(exp2_depth, 2), [((0, 0), (2, 0), (0, 2)), ((7, 7), (5, 7), (7, 5))]),
-    ]
 
-    rows: list[dict] = []
-    for name, w, h, depth, moves in cases:
+def run_exp2(
+    exp2_depth: int, base_seed: int,
+    games_per_opponent: int = 10, time_limit_s: float | None = 0.1,
+    node_limit: int | None = None,
+) -> None:
+    if games_per_opponent < 1:
+        raise ValueError("Broj partija protiv svakog protivnika mora biti pozitivan.")
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    games_path = RESULTS_DIR / "exp2_odd_games.csv"
+    if games_path.exists() or (RESULTS_DIR / "exp2_odd_exact.csv").exists():
+        raise FileExistsError("Rezultati exp2 već postoje. Izaberi novi --output-dir.")
+    print("\n=== Eksperiment 2: table s neparnom dimenzijom ===")
+    exact_rows = []
+    # A: provjerava se da li je konkretni AI početni potez pobjednički.
+    for w, h in EXP2_SMALL:
         board = TribaBoard(w, h)
-        for p0, p1, p2 in moves:
-            board.apply_move(
-                board.index_of(p0[0], p0[1]),
-                board.index_of(p1[0], p1[1]),
-                board.index_of(p2[0], p2[1]),
-                validate=True,
-            )
-
-        res_map: dict[bool, dict] = {}
-        for use_sym in (False, True):
-            agent = NegamaxAgent(
-                max_depth=depth,
-                time_limit_s=10.0,
-                use_mirror=False,
-                use_symmetry=use_sym,
-            )
-            _, st = agent.choose_move(board.copy())
-            res_map[use_sym] = {
-                "nodes": st.nodes,
-                "tt_hits": st.tt_hits,
-                "tt_cutoffs": st.tt_cutoffs,
-                "beta_cutoffs": st.beta_cutoffs,
-                "completed_depth": st.completed_depth,
-                "score": st.score,
-                "elapsed_ms": st.elapsed_ms,
-            }
-
-        no_sym = res_map[False]
-        with_sym = res_map[True]
-        red_pct = ((no_sym["nodes"] - with_sym["nodes"]) / no_sym["nodes"] * 100.0) if no_sym["nodes"] else 0.0
-        speedup = (no_sym["elapsed_ms"] / with_sym["elapsed_ms"]) if with_sym["elapsed_ms"] > 0 else 1.0
-
-        row = {
-            "position": name,
-            "board": f"{w}x{h}",
-            "num_symmetries": board.num_symmetries,
-            "depth": depth,
-            "nodes_no_sym": no_sym["nodes"],
-            "nodes_with_sym": with_sym["nodes"],
-            "node_reduction_pct": round(red_pct, 2),
-            "tt_hits_no_sym": no_sym["tt_hits"],
-            "tt_hits_with_sym": with_sym["tt_hits"],
-            "time_ms_no_sym": round(no_sym["elapsed_ms"], 2),
-            "time_ms_with_sym": round(with_sym["elapsed_ms"], 2),
-            "speedup": round(speedup, 2),
-            "score_no_sym": no_sym["score"],
-            "score_with_sym": with_sym["score"],
-            "seed": base_seed,
-        }
-        rows.append(row)
-        print(
-            f"  {name:14s} | dubina={depth} | cvorovi: {no_sym['nodes']:6d} -> {with_sym['nodes']:6d} "
-            f"({red_pct:+.1f}%) | ms: {no_sym['elapsed_ms']:.1f} -> {with_sym['elapsed_ms']:.1f}"
+        ai = NegamaxAgent(
+            max_depth=exp2_depth, time_limit_s=time_limit_s,
+            node_limit=node_limit, use_mirror=True,
         )
+        move, st = ai.choose_move(board)
+        if move is None:
+            raise RuntimeError("AI nije pronašao početni potez.")
+        points = [board.point_of(i) for i in move]
+        board.apply_move(*move, validate=True)
+        memo = {}
+        t0 = time.perf_counter()
+        opponent_wins = exact_can_win(board, memo)
+        exact_rows.append({
+            "board": f"{w}x{h}",
+            "opening_points": json.dumps(points),
+            "optimal_opening": int(not opponent_wins),
+            "opponent_can_force_win": int(opponent_wins),
+            "mirror_used": int(st.mirror_used),
+            "oracle_positions": len(memo),
+            "oracle_time_s": round(time.perf_counter() - t0, 6),
+        })
+        print(f"  {w}x{h}: optimalan početni potez = {not opponent_wins}", flush=True)
+    write_csv(RESULTS_DIR / "exp2_odd_exact.csv", exact_rows)
 
-    write_csv(RESULTS_DIR / "exp2_symmetry_ablation.csv", rows)
+    # B: empirijski na većim, neparnim tablama bez izbačenih tačaka.
+    # AI je uvijek P1; dva različita tipa protivnika testiraju strategiju.
+    summary = []
+    for w, h in EXP2_LARGE:
+        label = f"{w}x{h}"
+        for opponent_type in ("random", "negamax_seeded_opening"):
+            ai = NegamaxAgent(
+                max_depth=exp2_depth, time_limit_s=time_limit_s,
+                node_limit=node_limit, use_mirror=True,
+            )
+            rows = []
+            for g in range(games_per_opponent):
+                seed = derive_seed("exp2", base_seed, label, opponent_type, g)
+                if opponent_type == "random":
+                    opponent = SeededRandomAgent(seed)
+                else:
+                    # Deterministički Negamax može ponoviti istu partiju.
+                    # Njegovo otvaranje se razlikuje između seedova preko
+                    # slučajnog, legalnog prvog odgovora na ogledalo.
+                    # Ostali potezi su rezultat Negamax pretrage.
+                    opponent = VariedOpeningNegamax(
+                        seed=seed, max_depth=exp2_depth,
+                        time_limit_s=time_limit_s, node_limit=node_limit,
+                        use_mirror=False,
+                    )
+                row = {
+                    "board": label, "opponent": opponent_type,
+                    "game_idx": g, "game_seed": seed,
+                    **play_game(TribaBoard(w, h), 1, ai, opponent, exp2_depth),
+                }
+                append_csv(games_path, row)
+                rows.append(row)
+                print(f"  [{label} | {opponent_type}] {g+1}/{games_per_opponent} "
+                      f"pobjede={sum(r['ai_won'] for r in rows)}", flush=True)
+            group = summarize_role(label, "P1", rows, time_limit_s, exp2_depth, base_seed, node_limit)
+            summary.append({"opponent": opponent_type, **group,
+                            "all_ai_moves_mirrored": int(all(r["mirror_moves"] == r["ai_moves"] for r in rows))})
+        write_csv(RESULTS_DIR / "exp2_odd_summary.csv", summary)
 
     plt = try_import_plt()
     if plt is not None:
-        names = [r["position"] for r in rows]
-        n_off = [r["nodes_no_sym"] for r in rows]
-        n_on = [r["nodes_with_sym"] for r in rows]
-        x = list(range(len(names)))
-        w_bar = 0.38
-
-        fig, ax = plt.subplots(figsize=(10.5, 4.9), facecolor="#f8f4f0")
-        ax.set_facecolor("#fffdfb")
-        ax.bar([i - w_bar / 2 for i in x], n_off, w_bar, label="Bez simetrije", color="#b84a62")
-        ax.bar([i + w_bar / 2 for i in x], n_on, w_bar, label="Sa simetrijskom TT", color="#1f3a5f")
-        ax.set_title("Broj posjećenih čvorova: bez vs sa simetrijskom redukcijom u TT-u", color="#1f3a5f")
-        ax.set_ylabel("Broj čvorova")
-        ax.set_xticks(x)
-        ax.set_xticklabels(names, rotation=28, ha="right", fontsize=8.5)
-        ax.grid(axis="y", alpha=0.25)
-        ax.legend(frameon=False)
+        labels = [f"{w}x{h}" for w, h in EXP2_LARGE]
+        fig, ax = plt.subplots(figsize=(8.2, 4.8))
+        for offset, opponent, color in [(-.19, "random", "#1f3a5f"), (.19, "negamax_seeded_opening", "#b84a62")]:
+            rates = [next(r["win_rate_pct"] for r in summary if r["board"] == b and r["opponent"] == opponent) for b in labels]
+            ax.bar([i+offset for i in range(len(labels))], rates, .36, color=color, label="Slučajni" if opponent == "random" else "Negamax (slučajno otvaranje)")
+        ax.set_xticks(range(len(labels)), labels)
+        ax.set_ylim(0, 105)
+        ax.set_ylabel("Stopa pobjeda AI kao P1 (%)")
+        ax.set_title("Neparne table: AI protiv dva tipa protivnika")
+        ax.legend()
         fig.tight_layout()
-        fig.savefig(RESULTS_DIR / "exp2_symmetry_ablation.png", dpi=160)
+        fig.savefig(RESULTS_DIR / "exp2_odd_wins.png", dpi=160)
         plt.close(fig)
+
+
+class VariedOpeningNegamax(NegamaxAgent):
+    """Prvi odgovor je slučajan, zatim protivnik koristi Negamax."""
+    def __init__(self, seed: int, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.opening_random = SeededRandomAgent(seed)
+
+    def choose_move(self, board: TribaBoard):
+        if len(board.moves) == 1:
+            t0 = time.perf_counter()
+            move = self.opening_random.choose_move(board)
+            return move, SearchStats(
+                elapsed_ms=(time.perf_counter() - t0) * 1000,
+                stop_reason="seeded_opening",
+            )
+        return super().choose_move(board)
 
 
 def run_exp3(
     games_per_setting: int,
-    time_limit_s: float,
+    time_limit_s: float | None,
     opening_moves: int,
     base_seed: int,
+    node_limit: int | None = None,
 ) -> None:
     if games_per_setting < 2 or games_per_setting % 2 != 0:
         raise ValueError("Broj partija za exp3 mora biti paran broj >= 2.")
     if opening_moves < 0:
         raise ValueError("Broj pocetnih poteza za exp3 mora biti >= 0.")
+    if (RESULTS_DIR / "exp3_depth_games.csv").exists():
+        raise FileExistsError("Rezultati exp3 već postoje. Izaberi novi --output-dir.")
 
     boards = [(6, 6), (10, 10)]
     depths = [1, 2, 3, 4]
@@ -564,7 +672,7 @@ def run_exp3(
 
     print(
         f"\n=== Eksperiment 3: Uticaj dubine pretrage (dubine 1-4, {positions_per_board} pozicija x 2 uloge = {games_per_setting} partija/postavci, "
-        f"opening_moves={opening_moves}, time_limit={time_limit_s:.2f}s, seed={base_seed}) ==="
+        f"opening_moves={opening_moves}, {time_label(time_limit_s)}, seed={base_seed}) ==="
     )
 
     for w, h in boards:
@@ -584,6 +692,7 @@ def run_exp3(
             agent = NegamaxAgent(
                 max_depth=depth,
                 time_limit_s=time_limit_s,
+                node_limit=node_limit,
                 use_mirror=True,
                 use_symmetry=True,
             )
@@ -623,6 +732,7 @@ def run_exp3(
             wins_p1 = sum(r["ai_won"] for r in subset if r["ai_role"] == "P1")
             wins_p2 = sum(r["ai_won"] for r in subset if r["ai_role"] == "P2")
             total_ai_moves = sum(r["ai_moves"] for r in subset)
+            total_search_moves = sum(r["ai_search_moves"] for r in subset)
             total_ai_time_ms = sum(r["ai_time_ms_total"] for r in subset)
             total_ai_nodes = sum(r["ai_nodes_total"] for r in subset)
             total_ai_depth = sum(r["ai_depth_sum"] for r in subset)
@@ -644,10 +754,11 @@ def run_exp3(
                 "avg_ai_time_ms": round((total_ai_time_ms / total_ai_moves) if total_ai_moves else 0.0, 2),
                 "avg_ai_nodes": round((total_ai_nodes / total_ai_moves) if total_ai_moves else 0.0, 2),
                 "total_ai_nodes": total_ai_nodes,
-                "avg_ai_depth": round((total_ai_depth / total_ai_moves) if total_ai_moves else 0.0, 2),
-                "full_depth_pct": round((total_full_depth / total_ai_moves) * 100.0, 2) if total_ai_moves else 0.0,
+                "avg_ai_depth": round((total_ai_depth / total_search_moves) if total_search_moves else 0.0, 2),
+                "full_depth_pct": round((total_full_depth / total_search_moves) * 100.0, 2) if total_search_moves else 0.0,
                 "avg_game_moves": round(sum(r["total_moves"] for r in subset) / games_per_setting, 2),
                 "time_limit_s": time_limit_s,
+                "node_limit": node_limit,
                 "opening_moves": opening_moves,
                 "wall_time_s": round(wall_s, 2),
                 "seed": base_seed,
@@ -703,48 +814,61 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Ponovljivi eksperimenti za igru Triba")
     parser.add_argument("--only", choices=["all", "exp1", "exp2", "exp3"], default="all")
     parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--output-dir", type=Path, default=RESULTS_DIR)
+    parser.add_argument("--resume", action="store_true", help="Nastavi exp1 s istim postavkama.")
     parser.add_argument("--exp1-games", type=int, default=1000)
-    parser.add_argument("--time-limit", type=float, default=0.02)
+    parser.add_argument("--exp1-boards", nargs="+", choices=["6x6", "10x10", "20x20"], default=["6x6", "10x10", "20x20"])
+    parser.add_argument("--time-limit", type=float, default=0.1, help="Sekunde po potezu; 0 isključuje vremenski limit.")
+    parser.add_argument("--node-limit", type=int, default=None, help="Maksimalan broj pregledanih čvorova po AI potezu.")
     parser.add_argument("--max-depth", type=int, default=4)
     parser.add_argument("--exp2-depth", type=int, default=3)
+    parser.add_argument("--exp2-games", type=int, default=10, help="Broj partija po velikoj neparnoj tabli i tipu protivnika.")
+    parser.add_argument("--exp2-time-limit", type=float, default=0.1)
     parser.add_argument("--exp3-games", type=int, default=40)
-    parser.add_argument("--exp3-time-limit", type=float, default=2.0)
+    parser.add_argument("--exp3-time-limit", type=float, default=0.25)
     parser.add_argument("--exp3-opening-moves", type=int, default=2)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.resume and args.only != "exp1":
+        parser.error("--resume je dostupan samo uz --only exp1.")
+    if min(args.time_limit, args.exp2_time_limit, args.exp3_time_limit) < 0:
+        parser.error("Vremenski limit mora biti >= 0.")
+    if args.node_limit is not None and args.node_limit < 1:
+        parser.error("Broj čvorova mora biti pozitivan.")
+    if args.max_depth < 1 or args.exp2_depth < 1:
+        parser.error("Dubina mora biti pozitivna.")
+    if len(set(args.exp1_boards)) != len(args.exp1_boards):
+        parser.error("Dimenzije za exp1 ne mogu se ponavljati.")
+    return args
 
 
 def main() -> None:
+    global RESULTS_DIR
     args = parse_args()
+    RESULTS_DIR = args.output_dir.resolve()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     t_start = time.perf_counter()
 
+    boards = [tuple(map(int, value.split("x"))) for value in args.exp1_boards]
     if args.only in ("all", "exp1"):
-        run_exp1(args.exp1_games, args.time_limit, args.max_depth, args.seed)
+        run_exp1(args.exp1_games, args.time_limit or None, args.max_depth, args.seed,
+                 args.node_limit, boards, args.resume)
     if args.only in ("all", "exp2"):
-        run_exp2(args.exp2_depth, args.seed)
+        run_exp2(args.exp2_depth, args.seed, args.exp2_games, args.exp2_time_limit or None, args.node_limit)
     if args.only in ("all", "exp3"):
-        run_exp3(args.exp3_games, args.exp3_time_limit, args.exp3_opening_moves, args.seed)
+        run_exp3(args.exp3_games, args.exp3_time_limit or None, args.exp3_opening_moves,
+                 args.seed, args.node_limit)
 
     meta = {
-        "only": args.only,
-        "seed": args.seed,
-        "exp1_games": args.exp1_games,
-        "time_limit_s": args.time_limit,
-        "max_depth": args.max_depth,
-        "exp2_depth": args.exp2_depth,
-        "exp3_games": args.exp3_games,
+        **{k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
         "exp3_depths": [1, 2, 3, 4],
-        "exp3_time_limit_s": args.exp3_time_limit,
-        "exp3_opening_moves": args.exp3_opening_moves,
+        "source_sha256": source_fingerprint(),
         "python_version": sys.version.split()[0],
         "platform": platform.platform(),
         "elapsed_total_s": round(time.perf_counter() - t_start, 2),
         "exact_command": "python -m src.experiments " + " ".join(sys.argv[1:]),
     }
-    with (RESULTS_DIR / "run_metadata.json").open("w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, ensure_ascii=False)
-
-    print(f"\nZavrseno za {meta['elapsed_total_s']:.2f} s. Fajlovi su u folderu results/.")
+    write_json(RESULTS_DIR / f"run_metadata_{args.only}.json", meta)
+    print(f"\nZavršeno za {meta['elapsed_total_s']:.2f} s. Fajlovi: {RESULTS_DIR}")
 
 
 if __name__ == "__main__":
