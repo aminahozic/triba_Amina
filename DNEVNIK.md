@@ -53,3 +53,44 @@ Kako bi mi sve bilo jasno i uredno dokumentovano za seminarski rad i odbranu, od
 ### Plan za nastavak
 
 Nakon završetka osnovne reprezentacije table i testova (`src/geometry.py`, `src/board.py`, `tests/test_board.py`) slijedi implementacija generatora mogućih poteza, procjene pozicije, strategije ogledala i algoritma kojim će računar birati svoje poteze.
+
+## 26.12.2026. – Razrada generatora poteza i procjene pozicije
+
+Jedan od glavnih problema koji sam uočila kod Tribe jeste veliki broj mogućih poteza, posebno na većim tablama. Razmatrala sam mogućnost generisanja svih kombinacija triju slobodnih tačaka, ali takav pristup zahtijevao bi previše vremena.
+
+Zbog toga sam se odlučila za selektivno generisanje kandidata na osnovu vidljivosti tačaka i njihovog rasporeda. Ideja je da se izdvoje perspektivni trouglovi prije pokretanja detaljnije pretrage.
+
+Također sam razmatrala na koji način procijeniti kvalitet pozicije kada nije moguće pretražiti stablo igre do kraja. Kao kriterije odabrala sam parnost potencijalnih poteza, mobilnost, blokiranje dodatnih tačaka i lokalnu kolinearnost.
+
+U završnim fazama igre, kada se broj aktivnih tačaka dovoljno smanji, odlučila sam omogućiti razmatranje svih legalnih poteza.
+
+## 27.12.2026. – Razrada računarskog igrača i planiranje eksperimenata
+
+Kao osnovu računarskog igrača zadržala sam Negamax s alfa-beta odsijecanjem. Razmatrala sam korištenje fiksne dubine pretrage, ali sam zbog različitih veličina tabli odabrala iterativno produbljivanje uz vremensko ograničenje.
+
+Za dodatno ubrzanje pretrage odlučila sam koristiti transpozicijsku tabelu i simetrije table, kao i heuristike za određivanje redoslijeda poteza.
+
+Posebno sam razmatrala ponašanje igrača na tablama s neparnom dimenzijom. Ideja strategije ogledala jeste da prvi igrač odgovara na protivnikove poteze njihovim preslikavanjem preko odgovarajuće ose simetrije.
+
+Razradila sam i način izvršavanja eksperimenata. Odlučila sam evidentirati broj pobjeda i poraza, trajanje pretrage, ostvarenu dubinu i broj posjećenih čvorova. Za treći eksperiment odabrala sam ispitivanje uticaja različitih dubina pretrage na uspješnost računarskog igrača.
+
+Naredni korak je provjera ispravnosti implementacije i mjerenje njene efikasnosti prije izvršavanja kompletnog broja eksperimentalnih partija.
+
+
+## 28.12.2026. – Pregled pretrage i korekcija eksperimenata
+
+U prethodnoj verziji AI je koristio Negamax, alfa-beta odsijecanje i iterativno produbljivanje, ali je generisanje kandidata na listovima bilo skupo. U probnom mjerenju na privremenoj kopiji projekta pokazalo se da uz budžet od 100 ms algoritam često nije završavao ni prvi nivo pretrage.
+
+Zadržan je osnovni algoritam, a izmijenjen broj kandidata i rad generatora u različitim dijelovima stabla. Dodane su češće provjere vremenskog ograničenja i mogućnost zadržavanja najboljeg pregledanog poteza kada prva iteracija ne završi. Razmatrano je i povećavanje vremenskog budžeta, ali bi ono bez optimizacije produžilo trajanje 3000 partija.
+
+Transpozicijska tabela sada koristi rezultate selektivne pretrage za redoslijed poteza, umjesto za pouzdana odsijecanja: izbor radar-kandidata zavisi od posljednjeg poteza, pa nije dovoljan samo zajednički heš stanja. U maloj potpunoj završnici zadržano je korištenje granica.
+
+Prvi eksperiment dopunjen je zapisivanjem pojedinačnih partija, historijom poraza, dodatnim statistikama i mogućnošću nastavka nakon prekida. Za drugi eksperiment ranije planirano poređenje simetrijske redukcije zamijenjeno je provjerom optimalnosti AI-ja na neparnim tablama prema zahtjevu zadatka. Na malim tablama početni potez provjerava nezavisna potpuna pretraga; na većim se igra protiv slučajnog i Negamax protivnika sa slučajnim prvim odgovorom. Treći eksperiment ostaje poređenje dubina.
+
+U privremenoj kopiji uz AI pomoć izvršene su probne partije i regresijski testovi. Konačni rezultati nisu još utvrđeni.
+
+### Lokalna provjera
+
+- Broj uspješnih testova: 
+- Odabrani budžet i obrazloženje: 
+- Promjene koje sam dodatno napravila i zašto: 
