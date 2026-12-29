@@ -89,8 +89,95 @@ Prvi eksperiment dopunjen je zapisivanjem pojedinačnih partija, historijom pora
 
 U privremenoj kopiji uz AI pomoć izvršene su probne partije i regresijski testovi. Konačni rezultati nisu još utvrđeni.
 
+
+
 ### Lokalna provjera
 
-- Broj uspješnih testova: 
-- Odabrani budžet i obrazloženje: 
-- Promjene koje sam dodatno napravila i zašto: 
+- Nakon izmjena pokrenuti su automatski testovi. Uspješno su prošla 33 testa i 7 podtestova, uz ukupno vrijeme izvršavanja od 2,66 sekundi.
+- Izvršena su probna mjerenja s vremenskim ograničenjima od 100 ms i 250 ms po potezu. Ograničenje od 250 ms omogućilo je ostvarivanje veće prosječne dubine pretrage, posebno na tabli 20×20.
+- Za prvi obavezni eksperiment odabrano je vremensko ograničenje od 250 ms i maksimalna dubina pretrage 4. Ovaj izbor predstavlja kompromis između kvaliteta pretrage, vremena čekanja na potez i ukupnog trajanja eksperimenta.
+- Pripremljeni su posebni direktoriji za konačne rezultate kako bi se oni razlikovali od prethodnih probnih mjerenja.
+- Uvedeno je periodično zapisivanje rezultata pojedinačnih partija, što omogućava nastavak eksperimenta nakon prekida bez ponovnog odigravanja već završenih partija.
+- Izmjene implementacije pripremljene su uz pomoć AI alata, nakon čega su prenesene u lokalni projekat i provjerene pokretanjem testova i probnih eksperimenata.
+
+
+
+
+
+
+## 29.12.2026. – Izvršavanje eksperimenata i pregled rezultata
+
+Nakon provjere ispravnosti implementacije završeno je izvršavanje sva tri eksperimenta. Rezultati su sačuvani u odvojenim direktorijima unutar foldera `results`, zajedno s konfiguracijom, statističkim podacima i grafičkim prikazima.
+
+### Prvi obavezni eksperiment – AI protiv slučajnog igrača
+
+Odigrano je ukupno 3000 partija na tablama 6×6, 10×10 i 20×20, odnosno po 1000 partija za svaku veličinu table. Računarski igrač je na svakoj tabli odigrao 500 partija kao prvi i 500 partija kao drugi igrač.
+
+Dobijeni su sljedeći rezultati:
+
+| Veličina table | AI kao prvi igrač | AI kao drugi igrač | Ukupna uspješnost |
+|---|---:|---:|---:|
+| 6×6 | 54,6% | 62,2% | 58,4% |
+| 10×10 | 53,8% | 51,2% | 52,5% |
+| 20×20 | 49,2% | 50,6% | 49,9% |
+
+Računarski igrač ostvario je ukupno 1608 pobjeda i 1392 poraza.
+
+Primijetila sam da se uspješnost računarskog igrača smanjuje s povećanjem dimenzija table. Na većim tablama raste broj mogućih poteza, zbog čega algoritam unutar istog vremenskog ograničenja ostvaruje manju dubinu pretrage.
+
+Na tabli 6×6 rezultati pokazuju prednost nad slučajnim igračem, dok na većim tablama nije utvrđena statistički značajna prednost na osnovu ukupnih intervala pouzdanosti.
+
+Tokom izvršavanja eksperimenta došlo je do prekida, ali zahvaljujući zapisivanju pojedinačnih partija eksperiment je nastavljen bez ponavljanja prethodno završenih partija.
+
+Uočeno je i neuobičajeno odstupanje u izmjerenom vremenu na tabli 20×20. Potrebno je dodatno pregledati pojedinačna mjerenja prije donošenja zaključka o uzroku odstupanja.
+
+### Drugi obavezni eksperiment – table s neparnom dimenzijom
+
+Provjerena je strategija ogledala na tablama s najmanje jednom neparnom dimenzijom.
+
+Na tablama 3×3, 3×4, 4×3, 5×3 i 4×5 potpunom pretragom potvrđeno je da odabrani početni potez vodi u pobjedničku poziciju.
+
+Na većim tablama 5×5, 5×6, 6×7, 9×10 i 19×20 izvršeno je ukupno 100 eksperimentalnih partija protiv slučajnog igrača i Negamax protivnika sa slučajnim prvim odgovorom.
+
+Računarski igrač ostvario je pobjedu u svih 100 partija.
+
+Ovi rezultati pokazuju uspješnost primijenjene strategije u ispitivanim primjerima. Ipak, eksperimentalni rezultati na većim tablama sami po sebi ne predstavljaju matematički dokaz optimalnosti za sve moguće protivničke poteze.
+
+### Treći eksperiment – uticaj dubine pretrage
+
+Cilj trećeg eksperimenta bio je ispitati koliko povećavanje maksimalne dubine pretrage utiče na kvalitet igre i vrijeme potrebno za izbor poteza.
+
+Ispitane su dubine 1, 2, 3 i 4 na tablama 6×6 i 10×10. Za svaku kombinaciju veličine table i maksimalne dubine odigrano je 40 partija, što ukupno iznosi 320 partija.
+
+Radi uporedivosti rezultata korištene su iste početne pozicije za različite dubine, uz vremensko ograničenje od jedne sekunde po potezu.
+
+| Maksimalna dubina | Uspješnost na 6×6 | Uspješnost na 10×10 |
+|---|---:|---:|
+| 1 | 42,5% | 32,5% |
+| 2 | 70,0% | 47,5% |
+| 3 | 85,0% | 47,5% |
+| 4 | 87,5% | 52,5% |
+
+Na tabli 6×6 povećanjem maksimalne dubine sa 1 na 4 uspješnost je porasla za 45 procentnih poena. Na tabli 10×10 porast je iznosio 20 procentnih poena.
+
+Povećanje dubine istovremeno je dovelo do povećanja vremena pretrage i broja posjećenih čvorova.
+
+Primijetila sam da zadana maksimalna dubina ne znači da će algoritam uvijek uspjeti ostvariti tu dubinu. Na tabli 10×10 maksimalna dubina 4 ostvarena je u samo 5,79% AI poteza zbog ograničenog vremena pretrage.
+
+Rezultati ukazuju na to da dublja pretraga može poboljšati kvalitet igre, posebno na manjim tablama. Međutim, povećavanje maksimalne dubine nije dovoljno samo po sebi ako algoritam nema dovoljno vremena da je ostvari.
+
+Treći eksperiment završen je za približno 13 minuta.
+
+### Organizacija rezultata i naredni koraci
+
+Konačni rezultati eksperimenata organizovani su u direktorije:
+
+- `results/exp1/`
+- `results/exp2/`
+- `results/exp3/`
+
+Probna mjerenja i sigurnosne kopije odvojeni su od konačnih rezultata.
+
+Izmjene programskog koda, rezultati eksperimenata i dokumentacija evidentirani su kroz posebne Git commitove i preneseni na GitHub.
+
+Naredni korak je detaljniji pregled izgubljenih partija iz prvog eksperimenta. Potrebno je istražiti da li su porazi povezani s ograničenom dubinom pretrage, heurističkim izborom kandidata ili propuštenim pobjedničkim potezima. Nakon toga slijedi dopuna dokumentacije konačnim zaključcima.
