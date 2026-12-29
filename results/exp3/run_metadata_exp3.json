@@ -1,0 +1,32 @@
+{
+  "only": "exp3",
+  "seed": 2026,
+  "output_dir": "results\\exp3",
+  "resume": false,
+  "exp1_games": 1000,
+  "exp1_boards": [
+    "6x6",
+    "10x10",
+    "20x20"
+  ],
+  "time_limit": 0.1,
+  "node_limit": null,
+  "max_depth": 4,
+  "exp2_depth": 3,
+  "exp2_games": 10,
+  "exp2_time_limit": 0.1,
+  "exp3_games": 40,
+  "exp3_time_limit": 1.0,
+  "exp3_opening_moves": 2,
+  "exp3_depths": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "source_sha256": "f05d83289da0d6e6a166dd2fcf967b84239b6e313dbe1ec7621e34ffd2fe4187",
+  "python_version": "3.14.0",
+  "platform": "Windows-11-10.0.22000-SP0",
+  "elapsed_total_s": 775.08,
+  "exact_command": "python -m src.experiments --only exp3 --exp3-games 40 --exp3-time-limit 1.0 --exp3-opening-moves 2 --seed 2026 --output-dir results/exp3"
+}
