@@ -1,0 +1,7 @@
+﻿board,ai_role,total_losses,analyzed_losses,proven_missed_win_games,already_losing_endgame_games,cause_not_proven_games,exactly_checked_ai_moves,proven_missed_moves
+10x10,P1,247,247,1,183,63,184,1
+10x10,P2,245,245,5,186,54,191,5
+20x20,P1,253,253,8,239,6,247,8
+20x20,P2,241,241,1,234,6,235,1
+6x6,P1,220,220,0,110,110,110,0
+6x6,P2,196,196,0,144,52,144,0
