@@ -181,3 +181,40 @@ Probna mjerenja i sigurnosne kopije odvojeni su od konačnih rezultata.
 Izmjene programskog koda, rezultati eksperimenata i dokumentacija evidentirani su kroz posebne Git commitove i preneseni na GitHub.
 
 Naredni korak je detaljniji pregled izgubljenih partija iz prvog eksperimenta. Potrebno je istražiti da li su porazi povezani s ograničenom dubinom pretrage, heurističkim izborom kandidata ili propuštenim pobjedničkim potezima. Nakon toga slijedi dopuna dokumentacije konačnim zaključcima.
+
+
+### Analiza izgubljenih partija
+
+Nakon završetka prvog eksperimenta izvršena je dodatna analiza svih 1392 izgubljenih partija korištenjem prethodno sačuvanih historija poteza.
+
+Analiza je izvršena za 139,61 sekundu. U sedam partija dokazano je postojanje propuštenog pobjedničkog poteza, dok je u 1111 partija utvrđeno da se računarski igrač u provjerenom dijelu završnice već nalazio u gubitničkoj poziciji. Za preostale 274 partije uzrok poraza nije pouzdano utvrđen.
+
+Rezultati ukazuju na potrebu za daljim unapređenjem procjene pozicije i selekcije kandidata, posebno na većim tablama, gdje vremensko ograničenje otežava ostvarivanje dovoljne dubine pretrage.
+
+Ograničenje ove analize jeste da se potpuna pretraga primjenjuje samo na dovoljno male završne pozicije, zbog čega nije moguće dokazati tačan uzrok svakog poraza.
+
+Rezultati analize sačuvani su u direktoriju `results/exp1/loss_analysis/` radi naknadnog pregleda i ponovljivosti istraživanja.
+
+## 30.12.2026. – Ponovljeno mjerenje i završna provjera aplikacije
+
+Zbog tehničkog prekida i neuobičajenog vremenskog odstupanja tokom prvog eksperimenta izvršeno je ponovno mjerenje s istim zadanim parametrima.
+
+Odigrano je 3000 partija, pri čemu je računarski igrač ostvario 1598 pobjeda i 1402 poraza. Ukupna uspješnost iznosila je 53,27%, a prosječno vrijeme izbora poteza na tabli 20×20 iznosilo je 251,09 ms.
+
+Izvršena je analiza svih 1402 poraza. U 15 partija pronađen je dokazani propušteni pobjednički potez, u 1096 utvrđena je gubitnička pozicija u provjerenom dijelu završnice, dok za 291 partiju uzrok nije pouzdano utvrđen.
+
+Razmatrana je dodatna optimizacija generatora kandidata keširanjem lokalne okoline tačaka. Odlučila sam zadržati postojeću testiranu implementaciju kako bih sačuvala usklađenost programskog koda i izvršenih eksperimenata.
+
+Pokrenuta je web aplikacija i provjeren je prikaz neparnih tabli, posebnih ploča, izbačenih tačaka i historije poteza. Dodatno je razjašnjena razlika između izbačene tačke i tačke blokirane odigranim potezom.
+
+Dokumentacija projekta dopunjena je stvarnim parametrima eksperimenata, rezultatima i uputstvima za pokretanje aplikacije.
+
+Nakon završetka eksperimenata i analize poraza ažurirala sam datoteku README.md. Uskladila sam naredbe za pokretanje aplikacije i eksperimenata sa stvarno korištenim parametrima te dodala ostvarene rezultate, ograničenja algoritma i putanje do generisanih fajlova.
+
+Poređenjem SHA-256 identifikatora izvornog koda u metapodacima potvrđeno je da su sva tri konačna eksperimenta izvršena s istom verzijom implementacije.
+
+U ponovljenom prvom eksperimentu nisu pronađena ekstremna vremenska odstupanja prema definisanom kriteriju analize.
+
+Odlučila sam zadržati trenutni algoritam umjesto uvođenja dodatnih optimizacija koje bi zahtijevale nova eksperimentalna mjerenja.
+
+Preostaje izrada seminarskog rada, završno uređivanje izjave o korištenju AI alata.
