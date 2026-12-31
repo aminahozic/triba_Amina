@@ -415,10 +415,12 @@
           <div class="field">
             <label for="modeSel">Način igre</label>
             <select id="modeSel">
-              <option value="hva">Čovjek vs AI</option>
-              <option value="ava_random">AI vs AI (Slučajni vs Slučajni)</option>
-              <option value="ava_smart">AI vs AI (Pametni vs Pametni)</option>
+              <option value="ava_smart_random">Pametni AI vs Slučajni AI</option>
+              <option value="ava_smart">Pametni AI vs Pametni AI</option>
+              <option value="ava_random_smart">Slučajni AI vs Pametni AI</option>
               <option value="hvh">Čovjek vs Čovjek</option>
+              <option value="hva">Čovjek vs Pametni AI</option>
+              <option value="ava_random">Slučajni AI vs Slučajni AI</option>
             </select>
           </div>
 
@@ -558,20 +560,18 @@
       inFlight = false;
     }
 
+    // Six choices use the existing API modes and player algorithms.
+    const GAME_MODES = {
+      ava_smart_random:  { mode: "ava", human_player: 1, p1_agent: "negamax", p2_agent: "random" },
+      ava_smart:         { mode: "ava", human_player: 1, p1_agent: "negamax", p2_agent: "negamax" },
+      ava_random_smart:  { mode: "ava", human_player: 1, p1_agent: "random", p2_agent: "negamax" },
+      hvh:               { mode: "hvh", human_player: 1, p1_agent: "negamax", p2_agent: "negamax" },
+      hva:               { mode: "hva", human_player: 1, p1_agent: "negamax", p2_agent: "negamax" },
+      ava_random:        { mode: "ava", human_player: 1, p1_agent: "random", p2_agent: "random" },
+    };
+
     function readSettings() {
-      const uiMode = modeSel.value;
-      let mode = uiMode;
-      let p1 = "random";
-      let p2 = "random";
-      if (uiMode === "ava_random") {
-        mode = "ava";
-        p1 = "random";
-        p2 = "random";
-      } else if (uiMode === "ava_smart") {
-        mode = "ava";
-        p1 = "negamax";
-        p2 = "negamax";
-      }
+      const players = GAME_MODES[modeSel.value] || GAME_MODES.hva;
       const width = Math.max(2, Math.min(20, parseInt(widthIn.value, 10) || 6));
       const height = Math.max(2, Math.min(20, parseInt(heightIn.value, 10) || 6));
       widthIn.value = String(width);
@@ -579,10 +579,7 @@
       return {
         width,
         height,
-        mode,
-        human_player: 1,
-        p1_agent: p1,
-        p2_agent: p2,
+        ...players,
         ai_depth: 4,
         ai_time_limit: 0.8,
         use_mirror: true,
@@ -591,12 +588,29 @@
     }
 
     function modeToUiValue(data) {
+      if (data.mode === "hvh") return "hvh";
       if (data.mode === "ava") {
-        return data.p1_agent === "random" && data.p2_agent === "random"
-          ? "ava_random"
-          : "ava_smart";
+        for (const [key, players] of Object.entries(GAME_MODES)) {
+          if (players.mode === "ava" &&
+              players.p1_agent === data.p1_agent &&
+              players.p2_agent === data.p2_agent) return key;
+        }
       }
-      return data.mode;
+      return "hva";
+    }
+
+    function isAutoTurn(data) {
+      return data.started && !data.game_over && (
+        data.mode === "ava" ||
+        (data.mode === "hva" && data.current_player !== data.human_player)
+      );
+    }
+
+    function playerRole(data, player) {
+      if (data.mode === "hvh") return "";
+      if (data.mode === "hva" && player === data.human_player) return " (ti)";
+      const kind = player === 1 ? data.p1_agent : data.p2_agent;
+      return kind === "random" ? " (Slučajni AI)" : " (Pametni AI)";
     }
 
     function isHumanTurn() {
@@ -650,12 +664,7 @@
         turnSwatch.style.background = activePlayer === 1 ? COLOR_P1 : COLOR_P2;
         let role = "";
         if (viewStep === game.moves.length) {
-          if (game.mode === "hva") {
-            role = activePlayer === game.human_player ? " (ti)" : " (AI)";
-          } else if (game.mode === "ava") {
-            const kind = activePlayer === 1 ? game.p1_agent : game.p2_agent;
-            role = kind === "random" ? " (Slučajni AI)" : " (Pametni AI)";
-          }
+          role = playerRole(game, activePlayer);
         }
         turnText.textContent = `Na potezu: Igrač ${activePlayer}${role}`;
       }
@@ -947,7 +956,7 @@
     }
 
     async function runAiMove(myRun) {
-      if (myRun !== runId || !game || !game.started || game.game_over) return;
+      if (myRun !== runId || !game || !isAutoTurn(game)) return;
       inFlight = true;
       updateStatusUI();
       setMsg("AI bira potez...");
@@ -1160,7 +1169,7 @@
         applyState(data);
         if (data.game_over) {
           setMsg(`Partija završena — pobijedio je Igrač ${data.winner}.`);
-        } else if (data.mode === "ava") {
+        } else if (isAutoTurn(data)) {
           await runAiMove(myRun);
         } else {
           setMsg("Igra je počela. Odaberi tri slobodne tačke za trougao.");
