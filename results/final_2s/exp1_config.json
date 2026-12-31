@@ -1,0 +1,17 @@
+{
+  "games_per_board": 1000,
+  "boards": [
+    "6x6",
+    "10x10",
+    "20x20"
+  ],
+  "time_limit_s": 2.0,
+  "node_limit": null,
+  "max_depth": 4,
+  "seed": 2026,
+  "source_sha256": "f05d83289da0d6e6a166dd2fcf967b84239b6e313dbe1ec7621e34ffd2fe4187",
+  "python_version": "3.14.0",
+  "platform": "Windows-11-10.0.22000-SP0",
+  "use_mirror": true,
+  "use_symmetry": true
+}

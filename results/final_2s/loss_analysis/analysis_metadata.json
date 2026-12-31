@@ -1,0 +1,13 @@
+{
+  "source_csv": "results\\final_2s\\exp1_ai_vs_random_games.csv",
+  "total_games": 3000,
+  "total_losses": 1024,
+  "analyzed_losses": 1024,
+  "max_active": 9,
+  "lookback_ai_moves": 3,
+  "limit_per_group": null,
+  "timing_outlier_threshold_ms": 2500,
+  "timing_outliers": 1,
+  "elapsed_s": 171.16,
+  "notes": "Sve odabrane historije su validirane. Uzrok poraza je dokazan samo kada potpuna pretraga utvrdi propušten pobjednički potez. Vrijeme i prosječna dubina su pokazatelji, ne dokaz uzroka poraza."
+}
