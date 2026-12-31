@@ -42,12 +42,13 @@ app/
     main.py            # FastAPI server
     static/index.html  # grafički interfejs
 tests/                 # automatski testovi
-docs/                  # seminarski rad i dokumentacija
+docs/                  # seminarski rad i ANALIZA_PORAZA.md
 results/
     exp1/              # prvo izvršavanje eksperimenta 1
     exp1_rerun/        # ponovljeno izvršavanje i analiza poraza
     exp2/              # neparne table
-    exp3/              # uticaj dubine pretrage
+    exp3/              # ranije mjerenje dubina
+    final_2s/          # konačni rezultati sva tri eksperimenta
 analyze_all_losses.py  # analiza svih sačuvanih poraza
 requirements.txt
 README.md
@@ -98,137 +99,150 @@ Samo regresijski testovi, bez pytest biblioteke:
 python -m unittest discover -s tests -p test_revision.py -v
 ```
 
+
 ## Eksperimenti
 
-Sve naredbe pokreću se iz glavnog direktorija. Slučajni protivnik dobija deterministički izvedene seedove iz osnovnog seeda 2026. Vrijeme izvršavanja zavisi od računara i opterećenja sistema, pa odluke uz vremenski prekid mogu biti različite i s istim seedom. Konfiguracija i identitet izvornog koda bilježe se u JSON fajlovima. Probna mjerenja su odvojena od konačnih rezultata.
+Konačno izvršavanje svih eksperimenata koristi fiksni osnovni seed 2026. Slučajni protivnik dobija deterministički izvedene seedove, ali odluke AI-ja zavise i od raspoloživog vremena na računaru. Rezultati, konfiguracije i identitet izvornog koda bilježe se u CSV, PNG i JSON fajlovima. Ranija mjerenja odvojena su od konačnih, koja se nalaze u `results/final_2s/`.
 
-Opcije su dostupne naredbom:
+### Pokretanje konačnih eksperimenata
+
+Izvršena naredba:
 
 ```cmd
-python -m src.experiments --help
+python -m src.experiments --only all --exp1-games 1000 --time-limit 2 --max-depth 4 --exp2-games 10 --exp2-depth 3 --exp2-time-limit 0.1 --exp3-games 40 --exp3-time-limit 1 --exp3-opening-moves 2 --seed 2026 --output-dir results/final_2s
 ```
 
-**Napomena:** naredbe ispod dokumentuju izvršena mjerenja. Za novo nezavisno izvršavanje koristiti drugi, prazan izlazni direktorij kako se postojeći rezultati ne bi prepisali.
+Vremenski budžeti u naredbi izraženi su u sekundama. Eksperiment 1 koristi 2 s, eksperiment 2 koristi 0,1 s za pretragu, a eksperiment 3 koristi 1 s po potezu. Sva tri izvršavanja zajedno trajala su 88 995,71 s (24 h 43 min 16 s). Za nezavisno ponovno mjerenje treba koristiti drugi prazan direktorij kako bi konačni rezultati ostali sačuvani. Opcije: `python -m src.experiments --help`.
 
 ### Eksperiment 1 – AI protiv slučajnog igrača
 
-Na svakoj od tabli 6 × 6, 10 × 10 i 20 × 20 odigrano je po 1000 partija, od toga 500 kao prvi igrač (P1) i 500 kao drugi igrač (P2). Slučajni protivnik bira ravnomjerno među legalnim potezima putem nasumičnog uzorkovanja, uz rezervni reservoir sampling kada je potrebno. Nakon probnog poređenja budžeta od 100 i 250 ms odabrano je 250 ms po potezu uz maksimalnu dubinu 4. Veći budžet omogućio je veću ostvarenu dubinu u probnim mjerenjima bez prevelikog čekanja pri igranju.
+Na svakoj od tabli 6 × 6, 10 × 10 i 20 × 20 odigrano je 1000 partija (500 kao P1, 500 kao P2). Slučajni agent bira ravnomjerno među legalnim potezima putem slučajnog uzorkovanja i rezervnog reservoir samplinga. AI koristi Negamax uz maksimalnu dubinu 4 i budžet od 2 s po potezu.
 
-Probna mjerenja:
+#### Konačni rezultati
 
-```cmd
-python -m src.experiments --only exp1 --exp1-games 10 --time-limit 0.1 --max-depth 4 --seed 2026 --output-dir results/pilot_exp1
-python -m src.experiments --only exp1 --exp1-games 10 --time-limit 0.25 --max-depth 4 --seed 2026 --output-dir results/pilot_exp1_250ms
-```
-
-Prvo potpuno izvršavanje:
-
-```cmd
-python -m src.experiments --only exp1 --exp1-games 1000 --time-limit 0.25 --max-depth 4 --seed 2026 --output-dir results/exp1
-```
-
-Nastavak nakon prekida, s istom konfiguracijom i verzijom koda:
-
-```cmd
-python -m src.experiments --only exp1 --exp1-games 1000 --time-limit 0.25 --max-depth 4 --seed 2026 --output-dir results/exp1 --resume
-```
-
-U prvom izvršavanju ostvareno je 1608/3000 pobjeda (53,60%). Izvršavanje je bilo prekinuto, a u jednoj partiji na tabli 20 × 20 evidentirano je izrazito vremensko odstupanje. Originalni rezultati i njihova analiza zadržani su u `results/exp1/`. Radi pouzdanijeg mjerenja eksperiment je ponovljen s istim zadanim parametrima:
-
-```cmd
-python -m src.experiments --only exp1 --exp1-games 1000 --time-limit 0.25 --max-depth 4 --seed 2026 --output-dir results/exp1_rerun
-```
-
-#### Rezultati ponovljenog izvršavanja
-
-| Tabla | P1 (pobjede/partije) | P2 (pobjede/partije) | Ukupno pobjeda | Stopa pobjeda | 95% Wilsonov interval | Prosječno ms/potez | Prosječna dubina |
+| Tabla | P1 | P2 | Ukupno | Stopa pobjeda | 95% Wilsonov interval | ms/potez | Prosječna dubina |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 6 × 6 | 280/500 (56,0%) | 304/500 (60,8%) | 584/1000 | 58,4% | 55,32–61,42% | 173,09 | 1,52 |
-| 10 × 10 | 253/500 (50,6%) | 255/500 (51,0%) | 508/1000 | 50,8% | 47,70–53,89% | 227,93 | 1,18 |
-| 20 × 20 | 247/500 (49,4%) | 259/500 (51,8%) | 506/1000 | 50,6% | 47,50–53,69% | 251,09 | 0,75 |
+| 6 × 6 | 439/500 (87,8%) | 436/500 (87,2%) | 875/1000 | 87,5% | 85,31–89,41% | 1118,59 | 2,29 |
+| 10 × 10 | 313/500 (62,6%) | 292/500 (58,4%) | 605/1000 | 60,5% | 57,44–63,48% | 1645,10 | 2,27 |
+| 20 × 20 | 245/500 (49,0%) | 251/500 (50,2%) | 496/1000 | 49,6% | 46,51–52,69% | 1891,74 | 2,14 |
 
-Ukupno: **1598 pobjeda, 1402 poraza**, odnosno 53,27% pobjeda. Ponovljeni eksperiment trajao je 16 722,52 s (približno 4 h i 39 min). AI pokazuje prednost nad slučajnim igračem na 6 × 6, dok na većim tablama ukupni intervali pouzdanosti uključuju 50%, pa prednost nije statistički utvrđena. Na tabli 20 × 20 prosječna ostvarena dubina manja je od 1, što pokazuje ograničenje selektivne pretrage unutar zadanog vremena.
+**Ukupno: 1976 pobjeda, 1024 poraza, 65,87% pobjeda.** Intervali pouzdanosti na prve dvije table leže iznad 50%, dok interval najveće table uključuje 50%.
 
-Rezultati ponovljenog izvršavanja:
+![Konačni rezultati eksperimenta 1](results/final_2s/exp1_ai_vs_random.png)
 
-- [Pojedinačne partije](results/exp1_rerun/exp1_ai_vs_random_games.csv)
-- [Zbirna statistika](results/exp1_rerun/exp1_ai_vs_random_summary.csv)
-- [Grafikon](results/exp1_rerun/exp1_ai_vs_random.png)
-- [Konfiguracija](results/exp1_rerun/exp1_config.json) i [metapodaci](results/exp1_rerun/run_metadata_exp1.json)
+#### Poređenje vremenskih budžeta
+
+Prvo mjerenje s 250 ms imalo je ekstremno vremensko odstupanje. Ponovljeno mjerenje s istim budžetom spremljeno je u `results/exp1_rerun/`. Nakon dodatnih probnih mjerenja odabran je budžet od 2 s. U zasebnom pilotu od 100 partija na 6 × 6 zabilježeno je 83% pobjeda. U konačnoj seriji rezultati su sljedeći:
+
+| Tabla | 250 ms (ponovljeno) | 2 s (konačno) | Razlika |
+|---|---:|---:|---:|
+| 6 × 6 | 58,4% | 87,5% | +29,1 p. p. |
+| 10 × 10 | 50,8% | 60,5% | +9,7 p. p. |
+| 20 × 20 | 50,6% | 49,6% | −1,0 p. p. |
+| **Ukupno** | **53,27%** | **65,87%** | **+12,60 p. p.** |
+
+Duži budžet je povezan s boljim rezultatima na manjim tablama, ali nije dovoljan na 20 × 20. Za strogo poređenje samo vremenskog budžeta treba potvrditi da su uporedivi kod i svi drugi parametri u metapodacima. Vremenski ograničena pretraga nije potpuno deterministička.
+
+Rezultati: [pojedinačne partije](results/final_2s/exp1_ai_vs_random_games.csv), [zbirna statistika](results/final_2s/exp1_ai_vs_random_summary.csv), [konfiguracija](results/final_2s/exp1_config.json).
+
+Zasebno pokretanje eksperimenta 1 u novom direktoriju:
+
+```cmd
+python -m src.experiments --only exp1 --exp1-games 1000 --time-limit 2 --max-depth 4 --seed 2026 --output-dir results/exp1_2s_new
+```
+
+Ako je takvo izvršavanje prekinuto, može se nastaviti istom naredbom uz `--resume`, uz nepromijenjenu konfiguraciju, kod i okruženje. Ne koristiti `--resume` uz `--only all`.
 
 #### Analiza poraza
 
-Skripta `analyze_all_losses.py` koristi već sačuvane historije partija; ne igra ih ponovo. Analiza svih poraza iz ponovljenog izvršavanja:
+Izvršena je analiza svih 1024 poraza za približno 171,2 s. Skripta čita sačuvane historije, provjerava legalnost i krajnji ishod te posljednja tri AI poteza u pozicijama s najviše devet aktivnih tačaka ispituje potpunim rješavačem.
 
-```cmd
-python analyze_all_losses.py results/exp1_rerun/exp1_ai_vs_random_games.csv
-```
-
-Ako izlazni direktorij već postoji, za novo izvršavanje odabrati novi `--output-dir`. Podrazumijevani režim ispituje posljednja tri AI poteza i provodi potpunu pretragu završnih pozicija s najviše devet aktivnih tačaka. Zato analiza ne mora pronaći grešku nastalu ranije u partiji.
-
-| Tabla | Uloga | Porazi | Dokazani propusti | Već gubitnička završnica | Nedokazan uzrok |
+| Tabla | Uloga AI | Porazi | Dokazani propusti | Već gubitnička završnica | Nedokazan uzrok |
 |---|---|---:|---:|---:|---:|
-| 6 × 6 | P1 | 220 | 0 | 110 | 110 |
-| 6 × 6 | P2 | 196 | 0 | 144 | 52 |
-| 10 × 10 | P1 | 247 | 1 | 183 | 63 |
-| 10 × 10 | P2 | 245 | 5 | 186 | 54 |
-| 20 × 20 | P1 | 253 | 8 | 239 | 6 |
-| 20 × 20 | P2 | 241 | 1 | 234 | 6 |
-| **Ukupno** | | **1402** | **15** | **1096** | **291** |
+| 6 × 6 | P1 | 61 | 0 | 29 | 32 |
+| 6 × 6 | P2 | 64 | 0 | 48 | 16 |
+| 10 × 10 | P1 | 187 | 0 | 159 | 28 |
+| 10 × 10 | P2 | 208 | 0 | 180 | 28 |
+| 20 × 20 | P1 | 255 | 2 | 242 | 11 |
+| 20 × 20 | P2 | 249 | 2 | 238 | 9 |
+| **Ukupno** | | **1024** | **4** | **896** | **124** |
 
-Analiza je trajala 157,17 s. U 15 partija matematički je utvrđen propušten pobjednički potez. U 1096 partija potvrđena je gubitnička pozicija u provjerenom dijelu završnice, a za 291 uzrok nije dokazan. Ovi podaci ne dokazuju da je samo 15 grešaka napravljeno u cijelom eksperimentu niti da su druge partije izgubljene zbog jedne određene heuristike.
+U četiri partije (0,39%) dokazan je propušten pobjednički potez; u 896 (87,50%) posljednja AI pozicija bila je već gubitnička, dok u 124 (12,11%) uzrok nije dokazan. To ne znači da postoje samo četiri greške u svih 3000 partija: greške mogu nastati prije pregledane završnice. Ranija analiza od 250 ms klasifikovala je 15, 1096 i 291 partiju u odgovarajuće kategorije.
 
-Detaljni rezultati: [loss_analysis](results/exp1_rerun/loss_analysis/), uključujući `loss_summary.csv`, `loss_games.csv`, `loss_moves.csv`, `win_loss_search.csv`, `timing_outliers.csv` i `analysis_metadata.json`.
-
-Za pregled pojedinačnih poraza moguće je koristiti i naredbu:
+Naredba koja je stvarno izvršena:
 
 ```cmd
-python -m src.analyze_losses results/exp1_rerun/exp1_ai_vs_random_games.csv --board 10x10 --role P2
+python analyze_all_losses.py results/final_2s/exp1_ai_vs_random_games.csv
 ```
 
-Dodavanjem `--game-idx N` pregledava se konkretna partija.
+Rezultati analize nalaze se u `results/final_2s/loss_analysis/`. Podrazumijevani prag za vremenska odstupanja (2500 ms) evidentirao je jednu dobijenu partiju na 20 × 20 kao P2, indeksa 475, s najdužim AI potezom 3302,505 ms. Ta vrijednost prelazi budžet od 2 s, ali ne prag od 20 s (10 puta budžet). Prema dostavljenom ispisu nije bilo odstupanja iznad tog višeg praga. Parametar `--budget-ms` utiče na izvještaj o vremenu, a ne na klasifikaciju poraza.
 
-Dopunska deterministička provjera bez vremenskog limita, s budžetom čvorova (nije dio glavnog vremenskog eksperimenta):
+Poređenje pobjeda i poraza iz `win_loss_search.csv` pokazuje da je prosječno vrijeme poteza u porazima veće u svih šest kombinacija table i uloge; prosječna dubina također je nešto veća. Na 6 × 6 i 10 × 10 udio pretraga s dubinom 0 prikazan je kao 0,0%, a na 20 × 20 kao 0,01–0,03%. Udio rezervnih poteza prikazan je kao 0,0% u svim grupama. Veća dubina i vrijeme nisu garancija pobjede; ovo je opisno poređenje i ne dokazuje uzrok poraza.
+
+Opcionalno ponavljanje s pragom prilagođenim budžetu od 2 s (novi direktorij da se ne prepišu rezultati):
 
 ```cmd
-python -m src.experiments --only exp1 --exp1-games 10 --time-limit 0 --node-limit 40 --seed 2026 --output-dir results/pilot_exp1_nodes
+python analyze_all_losses.py results/final_2s/exp1_ai_vs_random_games.csv --budget-ms 2000 --output-dir results/final_2s/loss_analysis_2s
+```
+
+Detaljno: [analiza poraza](docs/ANALIZA_PORAZA.md). Za pregled pojedinačnih partija može se koristiti:
+
+```cmd
+python -m src.analyze_losses results/final_2s/exp1_ai_vs_random_games.csv --board 20x20 --role P2
 ```
 
 ### Eksperiment 2 – table s neparnom dimenzijom
 
-Na praznim malim tablama 3 × 3, 3 × 4, 4 × 3, 5 × 3 i 4 × 5 potpunom pretragom provjerava se da li odabrani početni potez AI igrača ostavlja protivnika u gubitničkoj poziciji. Na većim praznim tablama 5 × 5, 5 × 6, 6 × 7, 9 × 10 i 19 × 20 AI igra kao prvi protiv ravnomjerno slučajnog igrača i Negamax protivnika sa slučajnim prvim odgovorom. Po protivniku i tabli odigrano je 10 partija.
+Na praznim malim tablama 3 × 3, 3 × 4, 4 × 3, 5 × 3 i 4 × 5 nezavisna potpuna pretraga provjerava da li početni AI potez ostavlja protivnika u gubitničkoj poziciji. Svih pet provjera je uspješno. Na većim praznim tablama AI igra kao prvi protiv slučajnog igrača i Negamax protivnika sa slučajnim prvim odgovorom. Vremenski budžet je 100 ms i maksimalna dubina 3.
+
+| Tabla | Protiv slučajnog | Protiv Negamax | Ukupno |
+|---|---:|---:|---:|
+| 5 × 5 | 10/10 | 10/10 | 20/20 |
+| 5 × 6 | 10/10 | 10/10 | 20/20 |
+| 6 × 7 | 10/10 | 10/10 | 20/20 |
+| 9 × 10 | 10/10 | 10/10 | 20/20 |
+| 19 × 20 | 10/10 | 10/10 | 20/20 |
+| **Ukupno** | **50/50** | **50/50** | **100/100** |
+
+Strategija ogledala daje 100% pobjeda u testiranim većim praznim tablama. Empirijski rezultat nije sam po sebi dokaz optimalnosti za sve moguće nastavke; matematičko obrazloženje strategije nalazi se u seminarskom radu.
 
 ```cmd
-python -m src.experiments --only exp2 --exp2-games 10 --exp2-depth 3 --exp2-time-limit 0.1 --seed 2026 --output-dir results/exp2
+python -m src.experiments --only exp2 --exp2-games 10 --exp2-depth 3 --exp2-time-limit 0.1 --seed 2026 --output-dir results/exp2_new
 ```
 
-Potvrđen je optimalan početni potez na svih pet malih tabli. Na većim tablama AI je ostvario **100 pobjeda u 100 partija** (50 protiv slučajnog i 50 protiv Negamax protivnika). Izvršavanje je trajalo 104,37 s. Eksperimentalni rezultat na većim tablama nije sam po sebi matematički dokaz optimalnosti za sve moguće protivničke poteze.
-
-Rezultati: [tačne provjere](results/exp2/exp2_odd_exact.csv), [partije](results/exp2/exp2_odd_games.csv), [zbirna statistika](results/exp2/exp2_odd_summary.csv), [grafikon](results/exp2/exp2_odd_wins.png) i [metapodaci](results/exp2/run_metadata_exp2.json).
+Rezultati: [tačne provjere](results/final_2s/exp2_odd_exact.csv), [partije](results/final_2s/exp2_odd_games.csv), [zbirna statistika](results/final_2s/exp2_odd_summary.csv), [grafikon](results/final_2s/exp2_odd_wins.png).
 
 ### Eksperiment 3 – uticaj maksimalne dubine
 
-Na tablama 6 × 6 i 10 × 10 upoređene su maksimalne dubine 1, 2, 3 i 4. Za svaku kombinaciju korišteno je 20 istih početnih pozicija za pripadnu veličinu table (generisanih iz dva legalna poteza), po jedna partija u svakoj ulozi, odnosno 40 partija po kombinaciji. Vremensko ograničenje je 1 s po potezu.
+Na tablama 6 × 6 i 10 × 10 upoređuju se maksimalne dubine 1, 2, 3 i 4. Za svaku veličinu koristi se 20 istih početnih pozicija nastalih nakon dva legalna poteza, u obje uloge AI-ja (40 partija po kombinaciji). Vremenski budžet iznosi 1 s po potezu.
+
+| Tabla | Maks. dubina | Pobjede | Stopa pobjeda | ms/potez | Čvorovi/potez | Puna dubina |
+|---|---:|---:|---:|---:|---:|---:|
+| 6 × 6 | 1 | 17/40 | 42,5% | 27,46 | 19,5 | 100,0% |
+| 6 × 6 | 2 | 28/40 | 70,0% | 114,57 | 90,5 | 72,3% |
+| 6 × 6 | 3 | 32/40 | 80,0% | 413,64 | 332,0 | 37,1% |
+| 6 × 6 | 4 | 37/40 | 92,5% | 460,02 | 429,1 | 16,2% |
+| 10 × 10 | 1 | 13/40 | 32,5% | 46,38 | 19,0 | 100,0% |
+| 10 × 10 | 2 | 19/40 | 47,5% | 300,36 | 108,2 | 93,6% |
+| 10 × 10 | 3 | 18/40 | 45,0% | 827,23 | 188,4 | 14,2% |
+| 10 × 10 | 4 | 20/40 | 50,0% | 880,24 | 104,0 | 1,0% |
+
+Ukupno 320 partija. Na 6 × 6 stopa pobjeda porasla je za 50 procentnih poena između dubina 1 i 4; na 10 × 10 za 17,5. Na većoj tabli stopa pobjeda ne raste pri svakom povećanju dubine. Samo 1% AI poteza dostiglo je ciljnu dubinu 4 na 10 × 10. Mali uzorak i vremenski prekidi ograničavaju zaključke.
+
+![Uticaj dubine pretrage](results/final_2s/exp3_depth_comparison.png)
 
 ```cmd
-python -m src.experiments --only exp3 --exp3-games 40 --exp3-time-limit 1.0 --exp3-opening-moves 2 --seed 2026 --output-dir results/exp3
+python -m src.experiments --only exp3 --exp3-games 40 --exp3-time-limit 1 --exp3-opening-moves 2 --seed 2026 --output-dir results/exp3_new
 ```
 
-| Maksimalna dubina | Pobjede na 6 × 6 | ms/potez (6 × 6) | Pobjede na 10 × 10 | ms/potez (10 × 10) |
-|---:|---:|---:|---:|---:|
-| 1 | 17/40 (42,5%) | 32,36 | 13/40 (32,5%) | 59,15 |
-| 2 | 28/40 (70,0%) | 130,29 | 19/40 (47,5%) | 402,42 |
-| 3 | 34/40 (85,0%) | 426,06 | 19/40 (47,5%) | 812,47 |
-| 4 | 35/40 (87,5%) | 470,41 | 21/40 (52,5%) | 837,53 |
+Rezultati: [početne pozicije](results/final_2s/exp3_starting_positions.csv), [partije](results/final_2s/exp3_depth_games.csv), [zbirna statistika](results/final_2s/exp3_depth_summary.csv).
 
-Odigrano je ukupno 320 partija za 775,08 s. Na 6 × 6 porast stope pobjeda od dubine 1 do dubine 4 iznosi 45 procentnih poena, a na 10 × 10 20 procentnih poena. Veća maksimalna dubina povećava vrijeme pretrage, ali ne garantuje njeno ostvarivanje; na 10 × 10 dubina 4 dostignuta je u samo 5,79% AI poteza. Uzorak od 40 partija po kombinaciji ne daje dovoljno dokaza da svako pojedinačno povećanje dubine poboljšava igru.
-
-Rezultati: [početne pozicije](results/exp3/exp3_starting_positions.csv), [partije](results/exp3/exp3_depth_games.csv), [zbirna statistika](results/exp3/exp3_depth_summary.csv), [grafikon](results/exp3/exp3_depth_comparison.png) i [metapodaci](results/exp3/run_metadata_exp3.json).
+Zajednički metapodaci konačnog izvršavanja: [run_metadata_all.json](results/final_2s/run_metadata_all.json).
 
 ## Ograničenja i zaključak
 
-Selektivna pretraga ne garantuje optimalan potez na velikim tablama. Vremensko ograničenje je mekano jer program mora vratiti legalan potez ili utvrditi da više nema legalnih poteza. Pokazalo se da AI na manjim parnim tablama može nadmašiti slučajnog protivnika, dok na većim tablama ima prostora za unapređenje. Strategija ogledala daje dobre rezultate u testiranim neparnim pozicijama. Najvažniji pravci daljeg rada su efikasnije generisanje kandidata i kvalitetnija heuristička procjena, uz eksperimentalnu provjeru svake izmjene.
+Konačni igrač je uspješan na 6 × 6 i pokazuje prednost na 10 × 10. Na 20 × 20 rezultati su približno jednaki slučajnom igraču. Selektivna pretraga većih pozicija ne garantuje optimalan potez, a vremenski budžet je mekan. Duže vrijeme olakšava dublju pretragu, no efikasniji generator kandidata i kvalitetnija heuristika ostaju glavni pravci unapređenja. Strategija ogledala provjerena je u eksperimentu 2; učinak maksimalne dubine ispitan je u eksperimentu 3.
 
-Dodatna optimizacija keširanja lokalne okoline kandidata razmatrana je nakon mjerenja. Nije uključena u ovdje opisanu verziju izvornog fajla `candidates.py`. Rezultati različitih verzija ne mogu se pripisivati istoj implementaciji bez provjere `source_sha256` u metapodacima.
+Zasebna optimizacija keširanja lokalne okoline kandidata razmatrana je, ali nije potrebna za reprodukciju opisanih mjerenja; svaku izmjenu koda treba posebno izmjeriti i provjeriti. Konačni brojčani rezultati u ovom dokumentu preuzeti su iz ispisa završenog izvršavanja. Klasifikacija svih 1024 poraza unesena je prema stvarnom ispisu analize; provjeru metapodataka i pojedinačnih zapisa treba obaviti nad sačuvanim CSV fajlovima.
 
-Detaljna analiza, metodologija, izvori i diskusija pripadaju seminarskom radu. Proces rada dokumentovan je u [DNEVNIK.md](DNEVNIK.md), a upotreba AI alata u [AI_IZJAVA.md](AI_IZJAVA.md).
+Dokumentacija: [seminarski rad](docs/Seminarski_rad_Triba_Amina_Hozic_2s.docx), [dnevnik rada](DNEVNIK.md) i [AI izjava](AI_IZJAVA.md).

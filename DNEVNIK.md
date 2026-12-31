@@ -56,165 +56,69 @@ Nakon završetka osnovne reprezentacije table i testova (`src/geometry.py`, `src
 
 ## 26.12.2026. – Razrada generatora poteza i procjene pozicije
 
-Jedan od glavnih problema koji sam uočila kod Tribe jeste veliki broj mogućih poteza, posebno na većim tablama. Razmatrala sam mogućnost generisanja svih kombinacija triju slobodnih tačaka, ali takav pristup zahtijevao bi previše vremena.
-
-Zbog toga sam se odlučila za selektivno generisanje kandidata na osnovu vidljivosti tačaka i njihovog rasporeda. Ideja je da se izdvoje perspektivni trouglovi prije pokretanja detaljnije pretrage.
-
-Također sam razmatrala na koji način procijeniti kvalitet pozicije kada nije moguće pretražiti stablo igre do kraja. Kao kriterije odabrala sam parnost potencijalnih poteza, mobilnost, blokiranje dodatnih tačaka i lokalnu kolinearnost.
-
-U završnim fazama igre, kada se broj aktivnih tačaka dovoljno smanji, odlučila sam omogućiti razmatranje svih legalnih poteza.
+Jedan od glavnih problema koji sam uočila kod Tribe jeste veliki broj mogućih poteza, posebno na većim tablama. Razmatrala sam generisanje svih kombinacija triju slobodnih tačaka, ali taj pristup zahtijeva previše vremena. Zbog toga sam se odlučila za selektivno generisanje kandidata na osnovu vidljivosti i rasporeda tačaka. Za procjenu pozicije odabrani su parnost potencijalnih poteza, mobilnost, blokiranje dodatnih tačaka i lokalna kolinearnost. U malim završnicama predviđen je potpuni skup legalnih poteza.
 
 ## 27.12.2026. – Razrada računarskog igrača i planiranje eksperimenata
 
-Kao osnovu računarskog igrača zadržala sam Negamax s alfa-beta odsijecanjem. Razmatrala sam korištenje fiksne dubine pretrage, ali sam zbog različitih veličina tabli odabrala iterativno produbljivanje uz vremensko ograničenje.
-
-Za dodatno ubrzanje pretrage odlučila sam koristiti transpozicijsku tabelu i simetrije table, kao i heuristike za određivanje redoslijeda poteza.
-
-Posebno sam razmatrala ponašanje igrača na tablama s neparnom dimenzijom. Ideja strategije ogledala jeste da prvi igrač odgovara na protivnikove poteze njihovim preslikavanjem preko odgovarajuće ose simetrije.
-
-Razradila sam i način izvršavanja eksperimenata. Odlučila sam evidentirati broj pobjeda i poraza, trajanje pretrage, ostvarenu dubinu i broj posjećenih čvorova. Za treći eksperiment odabrala sam ispitivanje uticaja različitih dubina pretrage na uspješnost računarskog igrača.
-
-Naredni korak je provjera ispravnosti implementacije i mjerenje njene efikasnosti prije izvršavanja kompletnog broja eksperimentalnih partija.
-
+Kao osnovu igrača zadržala sam Negamax s alfa-beta odsijecanjem i iterativnim produbljivanjem uz vremensko ograničenje. Razmatrana su ubrzanja putem transpozicijske tabele, simetrija i uređenja poteza. Za neparne table razrađena je strategija ogledala. Za eksperimente je planirano mjerenje pobjeda, poraza, ostvarenih dubina, vremena i broja čvorova. Kao treći eksperiment odabrano je poređenje maksimalnih dubina pretrage.
 
 ## 28.12.2026. – Pregled pretrage i korekcija eksperimenata
 
-U prethodnoj verziji AI je koristio Negamax, alfa-beta odsijecanje i iterativno produbljivanje, ali je generisanje kandidata na listovima bilo skupo. U probnom mjerenju na privremenoj kopiji projekta pokazalo se da uz budžet od 100 ms algoritam često nije završavao ni prvi nivo pretrage.
+U prethodnoj verziji generisanje kandidata na listovima stabla bilo je skupo. Probno mjerenje u privremenoj kopiji pokazalo je da sa 100 ms algoritam često nije završavao ni prvi nivo. Uz pomoć ChatGPT-a revidirani su generator kandidata, vremenske provjere, rezervni potez i korištenje transpozicijske tabele. Rezultati selektivne pretrage služe za redoslijed poteza, a pouzdane granice zadržane su u potpunoj završnici.
 
-Zadržan je osnovni algoritam, a izmijenjen broj kandidata i rad generatora u različitim dijelovima stabla. Dodane su češće provjere vremenskog ograničenja i mogućnost zadržavanja najboljeg pregledanog poteza kada prva iteracija ne završi. Razmatrano je i povećavanje vremenskog budžeta, ali bi ono bez optimizacije produžilo trajanje 3000 partija.
+Prvi eksperiment dopunjen je zapisivanjem pojedinačnih partija, statistika i mogućnošću nastavka. Ranije planirana ablacija simetrijske redukcije zamijenjena je provjerom optimalnog početnog poteza i strategije ogledala na neparnim tablama, u skladu s obaveznim drugim eksperimentom. Treći eksperiment ostaje poređenje dubina.
 
-Transpozicijska tabela sada koristi rezultate selektivne pretrage za redoslijed poteza, umjesto za pouzdana odsijecanja: izbor radar-kandidata zavisi od posljednjeg poteza, pa nije dovoljan samo zajednički heš stanja. U maloj potpunoj završnici zadržano je korištenje granica.
+Probna mjerenja sa 100 i 250 ms poslužila su za izbor budžeta. Pokrenula sam pilot od 10 partija po veličini sa 250 ms. Na 6 × 6 zabilježene su 4/10 pobjeda, na 10 × 10 5/10, a na 20 × 20 3/10. Zbog malog uzorka ovo nije bio konačni rezultat.
 
-Prvi eksperiment dopunjen je zapisivanjem pojedinačnih partija, historijom poraza, dodatnim statistikama i mogućnošću nastavka nakon prekida. Za drugi eksperiment ranije planirano poređenje simetrijske redukcije zamijenjeno je provjerom optimalnosti AI-ja na neparnim tablama prema zahtjevu zadatka. Na malim tablama početni potez provjerava nezavisna potpuna pretraga; na većim se igra protiv slučajnog i Negamax protivnika sa slučajnim prvim odgovorom. Treći eksperiment ostaje poređenje dubina.
+## 29.12.2026. – Izvršavanje eksperimenata i analiza rezultata
 
-U privremenoj kopiji uz AI pomoć izvršene su probne partije i regresijski testovi. Konačni rezultati nisu još utvrđeni.
+Izvršeni su eksperimenti predviđeni projektom. Rezultati su sačuvani u CSV i PNG fajlovima. Prvo kompletno mjerenje AI-ja protiv slučajnog protivnika obuhvatilo je 3000 partija i 1608 pobjeda (53,60%). U analizi vremena uočeno je ekstremno odstupanje kod jedne partije na tabli 20 × 20, pa rezultat vremena nije bio reprezentativan. Laptop je tokom izvršavanja bio prekinut/režim mirovanja je predstavljao problem pri mjerenju.
 
+Uz pomoć ChatGPT-a pripremljena je skripta `analyze_all_losses.py` koja analizira sačuvane historije poraza bez ponovnog odigravanja svih partija. Razdvojila sam konačne rezultate, probne rezultate i sigurnosne kopije.
 
+## 30.12.2026. – Ponovljeno mjerenje, testiranje aplikacije i dokumentovanje
 
-### Lokalna provjera
+Ponovila sam eksperiment 1 s budžetom od 250 ms. Zabilježeno je 1598 pobjeda (53,27%) i 1402 poraza. Pokrenula sam analizu svih 1402 poraza: u 15 partija pronađen je dokazani propust pobjedničkog poteza, u 1096 već gubitnička završnica, a u 291 uzrok nije dokazan. Izlazni fajl `timing_outliers.csv` nije sadržavao nijedan zapis iznad praga ove analize (2500 ms).
 
-- Nakon izmjena pokrenuti su automatski testovi. Uspješno su prošla 33 testa i 7 podtestova, uz ukupno vrijeme izvršavanja od 2,66 sekundi.
-- Izvršena su probna mjerenja s vremenskim ograničenjima od 100 ms i 250 ms po potezu. Ograničenje od 250 ms omogućilo je ostvarivanje veće prosječne dubine pretrage, posebno na tabli 20×20.
-- Za prvi obavezni eksperiment odabrano je vremensko ograničenje od 250 ms i maksimalna dubina pretrage 4. Ovaj izbor predstavlja kompromis između kvaliteta pretrage, vremena čekanja na potez i ukupnog trajanja eksperimenta.
-- Pripremljeni su posebni direktoriji za konačne rezultate kako bi se oni razlikovali od prethodnih probnih mjerenja.
-- Uvedeno je periodično zapisivanje rezultata pojedinačnih partija, što omogućava nastavak eksperimenta nakon prekida bez ponovnog odigravanja već završenih partija.
-- Izmjene implementacije pripremljene su uz pomoć AI alata, nakon čega su prenesene u lokalni projekat i provjerene pokretanjem testova i probnih eksperimenata.
+Provjerila sam web aplikaciju pokretanjem servera, igranjem čovjek–AI, pregledom table 13 × 13 i prikazom izbačenih tačaka. Koordinate počinju od nule, a izbačena tačka može se nalaziti na stranici legalnog trougla, ali ne smije biti vrh. Ažurirani su README i dokumentacija. Rezultati i analiza poslani su na GitHub; uspješan push prikazan je u terminalu (commit b7542dc).
 
+## 31.12.2026. – Veći vremenski budžet i konačna mjerenja
 
+Nisam bila zadovoljna stopom pobjeda s 250 ms, pa sam ispitala može li više vremena za pretragu poboljšati igru bez promjene osnovnog algoritma. Pilot s 2 s po potezu na 6 × 6 dao je 83 pobjede u 100 partija. Zasebno mjerenje od 1000 partija na istoj tabli dalo je 880 pobjeda (88%). U tom zasebnom izvršavanju uočen je problem režima mirovanja laptopa, pa je važno razlikovati vrijeme stvarne pretrage od vremena provedenog u mirovanju.
 
+Pokrenula sam sva tri eksperimenta u jednom izvršavanju:
 
+```cmd
+python -m src.experiments --only all --exp1-games 1000 --time-limit 2 --max-depth 4 --exp2-games 10 --exp2-depth 3 --exp2-time-limit 0.1 --exp3-games 40 --exp3-time-limit 1 --exp3-opening-moves 2 --seed 2026 --output-dir results/final_2s
+```
 
+Izvršavanje je završeno za 88 995,71 s, odnosno približno 24 sata i 43 minute. Rezultati eksperimenta 1 su:
 
-## 29.12.2026. – Izvršavanje eksperimenata i pregled rezultata
-
-Nakon provjere ispravnosti implementacije završeno je izvršavanje sva tri eksperimenta. Rezultati su sačuvani u odvojenim direktorijima unutar foldera `results`, zajedno s konfiguracijom, statističkim podacima i grafičkim prikazima.
-
-### Prvi obavezni eksperiment – AI protiv slučajnog igrača
-
-Odigrano je ukupno 3000 partija na tablama 6×6, 10×10 i 20×20, odnosno po 1000 partija za svaku veličinu table. Računarski igrač je na svakoj tabli odigrao 500 partija kao prvi i 500 partija kao drugi igrač.
-
-Dobijeni su sljedeći rezultati:
-
-| Veličina table | AI kao prvi igrač | AI kao drugi igrač | Ukupna uspješnost |
+| Tabla | 250 ms | Konačno 2 s | Porazi pri 2 s |
 |---|---:|---:|---:|
-| 6×6 | 54,6% | 62,2% | 58,4% |
-| 10×10 | 53,8% | 51,2% | 52,5% |
-| 20×20 | 49,2% | 50,6% | 49,9% |
+| 6 × 6 | 58,4% | 87,5% | 125 |
+| 10 × 10 | 50,8% | 60,5% | 395 |
+| 20 × 20 | 50,6% | 49,6% | 504 |
 
-Računarski igrač ostvario je ukupno 1608 pobjeda i 1392 poraza.
+Zaključak: budžet od 2 s značajno je povezan s boljim rezultatom na 6 × 6 i 10 × 10. Ukupno je ostvareno 1976 pobjeda i 1024 poraza iz 3000 partija (65,87%). Na 20 × 20 duže vrijeme nije poboljšalo stopu pobjeda, pa prostor za unapređenje prvenstveno vidim u generatoru kandidata i evaluaciji.
 
-Primijetila sam da se uspješnost računarskog igrača smanjuje s povećanjem dimenzija table. Na većim tablama raste broj mogućih poteza, zbog čega algoritam unutar istog vremenskog ograničenja ostvaruje manju dubinu pretrage.
+U eksperimentu 2 potvrđeno je svih pet tačnih provjera početnog poteza, a na većim neparnim tablama ostvareno je 100/100 pobjeda. U eksperimentu 3, pri maksimalnoj dubini 4, rezultat je 92,5% na 6 × 6 i 50% na 10 × 10. I dalje nije isto zadati dubinu i stvarno je dostići.
 
-Na tabli 6×6 rezultati pokazuju prednost nad slučajnim igračem, dok na većim tablama nije utvrđena statistički značajna prednost na osnovu ukupnih intervala pouzdanosti.
+Pokrenula sam analizu konačnog eksperimenta naredbom:
 
-Tokom izvršavanja eksperimenta došlo je do prekida, ali zahvaljujući zapisivanju pojedinačnih partija eksperiment je nastavljen bez ponavljanja prethodno završenih partija.
+```cmd
+python analyze_all_losses.py results/final_2s/exp1_ai_vs_random_games.csv
+```
 
-Uočeno je i neuobičajeno odstupanje u izmjerenom vremenu na tabli 20×20. Potrebno je dodatno pregledati pojedinačna mjerenja prije donošenja zaključka o uzroku odstupanja.
+Analiza 1024 poraza trajala je približno 171,2 s. Utvrđene su četiri partije s dokazanim propustom (0,39%), 896 s već gubitničkom završnicom (87,50%) i 124 bez dokazanog uzroka (12,11%). Sva četiri dokazana propusta registrovana su na tabli 20 × 20. Pri podrazumijevanom pragu analize od 2500 ms zabilježena je jedna dobijena partija s najdužim AI potezom od 3302,505 ms na tabli 20 × 20. Taj potez premašuje budžet 2 s, ali ne prag 20 s. Zaključila sam da detaljna analiza završnica ne dokazuje optimalnost ranijih poteza.
 
-### Drugi obavezni eksperiment – table s neparnom dimenzijom
+Pregledala sam i ispis statistike pobjeda i poraza iz `win_loss_search.csv`. U svih šest grupa porazi su imali nešto veću prosječnu dubinu i duže vrijeme pretrage. Na najvećoj tabli udio pretraga s dubinom nula bio je 0,01–0,03%, a udio rezervnih poteza prikazan je kao 0,0% u svim grupama. To nije dokaz uzroka poraza, ali pokazuje da samo duža pretraga ne garantuje pobjedu.
 
-Provjerena je strategija ogledala na tablama s najmanje jednom neparnom dimenzijom.
+Uz pomoć ChatGPT-a unesene su stvarne vrijednosti iz konzolnog ispisa u README, dnevnik, analizu poraza i seminarski rad te dopunjena AI izjava.
 
-Na tablama 3×3, 3×4, 4×3, 5×3 i 4×5 potpunom pretragom potvrđeno je da odabrani početni potez vodi u pobjedničku poziciju.
+### Preostale završne provjere
 
-Na većim tablama 5×5, 5×6, 6×7, 9×10 i 19×20 izvršeno je ukupno 100 eksperimentalnih partija protiv slučajnog igrača i Negamax protivnika sa slučajnim prvim odgovorom.
-
-Računarski igrač ostvario je pobjedu u svih 100 partija.
-
-Ovi rezultati pokazuju uspješnost primijenjene strategije u ispitivanim primjerima. Ipak, eksperimentalni rezultati na većim tablama sami po sebi ne predstavljaju matematički dokaz optimalnosti za sve moguće protivničke poteze.
-
-### Treći eksperiment – uticaj dubine pretrage
-
-Cilj trećeg eksperimenta bio je ispitati koliko povećavanje maksimalne dubine pretrage utiče na kvalitet igre i vrijeme potrebno za izbor poteza.
-
-Ispitane su dubine 1, 2, 3 i 4 na tablama 6×6 i 10×10. Za svaku kombinaciju veličine table i maksimalne dubine odigrano je 40 partija, što ukupno iznosi 320 partija.
-
-Radi uporedivosti rezultata korištene su iste početne pozicije za različite dubine, uz vremensko ograničenje od jedne sekunde po potezu.
-
-| Maksimalna dubina | Uspješnost na 6×6 | Uspješnost na 10×10 |
-|---|---:|---:|
-| 1 | 42,5% | 32,5% |
-| 2 | 70,0% | 47,5% |
-| 3 | 85,0% | 47,5% |
-| 4 | 87,5% | 52,5% |
-
-Na tabli 6×6 povećanjem maksimalne dubine sa 1 na 4 uspješnost je porasla za 45 procentnih poena. Na tabli 10×10 porast je iznosio 20 procentnih poena.
-
-Povećanje dubine istovremeno je dovelo do povećanja vremena pretrage i broja posjećenih čvorova.
-
-Primijetila sam da zadana maksimalna dubina ne znači da će algoritam uvijek uspjeti ostvariti tu dubinu. Na tabli 10×10 maksimalna dubina 4 ostvarena je u samo 5,79% AI poteza zbog ograničenog vremena pretrage.
-
-Rezultati ukazuju na to da dublja pretraga može poboljšati kvalitet igre, posebno na manjim tablama. Međutim, povećavanje maksimalne dubine nije dovoljno samo po sebi ako algoritam nema dovoljno vremena da je ostvari.
-
-Treći eksperiment završen je za približno 13 minuta.
-
-### Organizacija rezultata i naredni koraci
-
-Konačni rezultati eksperimenata organizovani su u direktorije:
-
-- `results/exp1/`
-- `results/exp2/`
-- `results/exp3/`
-
-Probna mjerenja i sigurnosne kopije odvojeni su od konačnih rezultata.
-
-Izmjene programskog koda, rezultati eksperimenata i dokumentacija evidentirani su kroz posebne Git commitove i preneseni na GitHub.
-
-Naredni korak je detaljniji pregled izgubljenih partija iz prvog eksperimenta. Potrebno je istražiti da li su porazi povezani s ograničenom dubinom pretrage, heurističkim izborom kandidata ili propuštenim pobjedničkim potezima. Nakon toga slijedi dopuna dokumentacije konačnim zaključcima.
-
-
-### Analiza izgubljenih partija
-
-Nakon završetka prvog eksperimenta izvršena je dodatna analiza svih 1392 izgubljenih partija korištenjem prethodno sačuvanih historija poteza.
-
-Analiza je izvršena za 139,61 sekundu. U sedam partija dokazano je postojanje propuštenog pobjedničkog poteza, dok je u 1111 partija utvrđeno da se računarski igrač u provjerenom dijelu završnice već nalazio u gubitničkoj poziciji. Za preostale 274 partije uzrok poraza nije pouzdano utvrđen.
-
-Rezultati ukazuju na potrebu za daljim unapređenjem procjene pozicije i selekcije kandidata, posebno na većim tablama, gdje vremensko ograničenje otežava ostvarivanje dovoljne dubine pretrage.
-
-Ograničenje ove analize jeste da se potpuna pretraga primjenjuje samo na dovoljno male završne pozicije, zbog čega nije moguće dokazati tačan uzrok svakog poraza.
-
-Rezultati analize sačuvani su u direktoriju `results/exp1/loss_analysis/` radi naknadnog pregleda i ponovljivosti istraživanja.
-
-## 30.12.2026. – Ponovljeno mjerenje i završna provjera aplikacije
-
-Zbog tehničkog prekida i neuobičajenog vremenskog odstupanja tokom prvog eksperimenta izvršeno je ponovno mjerenje s istim zadanim parametrima.
-
-Odigrano je 3000 partija, pri čemu je računarski igrač ostvario 1598 pobjeda i 1402 poraza. Ukupna uspješnost iznosila je 53,27%, a prosječno vrijeme izbora poteza na tabli 20×20 iznosilo je 251,09 ms.
-
-Izvršena je analiza svih 1402 poraza. U 15 partija pronađen je dokazani propušteni pobjednički potez, u 1096 utvrđena je gubitnička pozicija u provjerenom dijelu završnice, dok za 291 partiju uzrok nije pouzdano utvrđen.
-
-Razmatrana je dodatna optimizacija generatora kandidata keširanjem lokalne okoline tačaka. Odlučila sam zadržati postojeću testiranu implementaciju kako bih sačuvala usklađenost programskog koda i izvršenih eksperimenata.
-
-Pokrenuta je web aplikacija i provjeren je prikaz neparnih tabli, posebnih ploča, izbačenih tačaka i historije poteza. Dodatno je razjašnjena razlika između izbačene tačke i tačke blokirane odigranim potezom.
-
-Dokumentacija projekta dopunjena je stvarnim parametrima eksperimenata, rezultatima i uputstvima za pokretanje aplikacije.
-
-Nakon završetka eksperimenata i analize poraza ažurirala sam datoteku README.md. Uskladila sam naredbe za pokretanje aplikacije i eksperimenata sa stvarno korištenim parametrima te dodala ostvarene rezultate, ograničenja algoritma i putanje do generisanih fajlova.
-
-Poređenjem SHA-256 identifikatora izvornog koda u metapodacima potvrđeno je da su sva tri konačna eksperimenta izvršena s istom verzijom implementacije.
-
-U ponovljenom prvom eksperimentu nisu pronađena ekstremna vremenska odstupanja prema definisanom kriteriju analize.
-
-Odlučila sam zadržati trenutni algoritam umjesto uvođenja dodatnih optimizacija koje bi zahtijevale nova eksperimentalna mjerenja.
-
-Preostaje izrada seminarskog rada, završno uređivanje izjave o korištenju AI alata.
+- Pokrenuti `python -m pytest -v --durations=10` na lokalnoj završnoj verziji i evidentirati stvarni ispis.
+- Provjeriti i sačuvati CSV fajlove analize 1024 poraza i metapodatke iz `results/final_2s/`.
+- Pregledati seminarski rad, izvore i opis upotrebe AI alata.
+- Dodati konačnu dokumentaciju i rezultate na GitHub uz stvarni datum commita.
